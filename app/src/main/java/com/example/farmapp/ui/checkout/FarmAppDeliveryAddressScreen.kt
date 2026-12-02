@@ -1,41 +1,94 @@
 package com.example.farmapp.ui.checkout
 
+import android.util.Log
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import com.example.farmapp.BuildConfig
+import com.example.farmapp.data.address.AddressDao
+import com.example.farmapp.data.address.AddressEntity
+import com.example.farmapp.data.network.PlacesApiService
+import com.example.farmapp.data.network.PlacesAutocompleteRequest
+import com.example.farmapp.data.network.Suggestion
+import retrofit2.HttpException
+
+data class MockLocation(
+    val alias: String,
+    val street: String,
+    val lat: Double,
+    val lng: Double,
+    val icon: ImageVector
+)
+
+val MOCK_LOCATIONS = listOf(
+    MockLocation("Mi Casa", "Av. Javier Prado Este 1234, San Isidro", -12.091004, -77.018251, Icons.Filled.Home),
+    MockLocation("Trabajo", "Calle Las Begonias 450, San Isidro", -12.096307, -77.025345, Icons.Filled.Work),
+    MockLocation("Casa Abuela", "Av. Arequipa 3420, San Isidro", -12.103099, -77.032608, Icons.Filled.LocationOn)
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FarmAppDeliveryAddressScreen(
-    currentAddress: String,
+    addressDao: AddressDao,
+    placesApi: PlacesApiService,
+    mapSelectedAddress: String? = null,
     onBack: () -> Unit,
-    onSave: (String) -> Unit,
+    onOpenMapPicker: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var address by rememberSaveable(currentAddress) {
-        mutableStateOf(currentAddress)
-    }
+    var reference by rememberSaveable { mutableStateOf("") }
+    var searchQuery by rememberSaveable(mapSelectedAddress) { mutableStateOf(mapSelectedAddress ?: "") }
+    var predictions by remember { mutableStateOf<List<Suggestion>>(emptyList()) }
+    var isFetchingPlace by remember { mutableStateOf(false) }
 
-    var reference by rememberSaveable {
-        mutableStateOf("")
-    }
+    val scope = rememberCoroutineScope()
 
-    val validAddress = address.trim().length >= 8
+    // Efecto para buscar predicciones a la nueva API REST directamente
+    LaunchedEffect(searchQuery) {
+        if (searchQuery.length < 3) {
+            predictions = emptyList()
+            return@LaunchedEffect
+        }
+        delay(300) // Debounce
+        try {
+            val request = PlacesAutocompleteRequest(input = searchQuery)
+            Log.d("FarmAppPlaces", "Consultando API REST con input: $searchQuery")
+            
+            val response = placesApi.getAutocomplete(request, BuildConfig.MAPS_API_KEY)
+            predictions = response.suggestions?.take(7) ?: emptyList()
+            Log.d("FarmAppPlaces", "Google Places devolvió ${predictions.size} resultados para '$searchQuery'")
+        } catch (e: HttpException) {
+            Log.e("FarmAppPlaces", "HTTP Error ${e.code()}: ${e.response()?.errorBody()?.string()}", e)
+            predictions = emptyList()
+        } catch (e: Exception) {
+            Log.e("FarmAppPlaces", "Error REST Places API general: ${e.message}", e)
+            predictions = emptyList()
+        }
+    }
 
     Scaffold(
         modifier = modifier,
         topBar = {
             TopAppBar(
-                title = { Text("Dirección de entrega") },
+                title = { Text("Mis Direcciones") },
                 navigationIcon = {
-                    TextButton(onClick = onBack) {
-                        Text("Volver")
-                    }
+                    TextButton(onClick = onBack) { Text("Volver") }
                 }
             )
         }
@@ -44,58 +97,162 @@ fun FarmAppDeliveryAddressScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text(
-                "¿Dónde entregaremos tu pedido?",
-                style = MaterialTheme.typography.titleLarge
+                "¿A dónde enviamos tu pedido?",
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(top = 8.dp)
             )
 
+            // Búsqueda interactiva de direcciones (A donde)
             OutlinedTextField(
-                value = address,
-                onValueChange = { address = it },
-                label = { Text("Dirección completa") },
-                placeholder = {
-                    Text("Av. Principal 123, Lima")
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("A dónde") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = { 
+                    IconButton(onClick = onOpenMapPicker) {
+                        Icon(Icons.Default.Map, contentDescription = "Abrir Mapa", tint = MaterialTheme.colorScheme.primary)
+                    }
                 },
-                isError = address.isNotBlank() && !validAddress,
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 2
-            )
-
-            OutlinedTextField(
-                value = reference,
-                onValueChange = { reference = it },
-                label = { Text("Referencia (opcional)") },
-                placeholder = {
-                    Text("Frente al parque")
-                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                ),
                 modifier = Modifier.fillMaxWidth()
             )
-
+            
+            // Sugerencias de Autocompletado de Google API REST
+            if (predictions.isNotEmpty()) {
+                Card(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 250.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                ) {
+                    LazyColumn {
+                        items(predictions) { suggestion ->
+                            val prediction = suggestion.placePrediction
+                            val text = prediction?.text?.text ?: return@items
+                            
+                            ListItem(
+                                headlineContent = { Text(text) },
+                                modifier = Modifier.clickable {
+                                    if (isFetchingPlace) return@clickable
+                                    isFetchingPlace = true
+                                    scope.launch {
+                                        try {
+                                            val placeId = prediction.placeId
+                                            val details = placesApi.getPlaceDetails(placeId, BuildConfig.MAPS_API_KEY)
+                                            val latLng = details.location
+                                            
+                                            if (latLng != null) {
+                                                // 1. En vez de guardar y volver, solo escribimos el nombre de la calle
+                                                // en el cajón de "A donde"
+                                                searchQuery = details.formattedAddress ?: text
+                                                // 2. Limpiamos las predicciones para cerrar el menú desplegable
+                                                predictions = emptyList()
+                                            }
+                                        } catch (e: Exception) {
+                                            Log.e("FarmAppPlaces", "Error de geocodificación REST", e)
+                                        } finally {
+                                            isFetchingPlace = false
+                                        }
+                                    }
+                                }
+                            )
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            }
+            
             Text(
-                "Dirección de demostración. " +
-                        "Todavía no se calculan costos ni tiempos reales.",
-                style = MaterialTheme.typography.bodySmall
+                "Direcciones Guardadas", 
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(top = 8.dp)
             )
+
+            // Lista de Direcciones Guardadas
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f) // Ocupa todo el espacio restante disponible en medio
+            ) {
+                items(MOCK_LOCATIONS) { mockLocation ->
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                scope.launch {
+                                    val newAddress = AddressEntity(
+                                        alias = mockLocation.alias,
+                                        streetAddress = mockLocation.street,
+                                        referenceNotes = reference.takeIf { it.isNotBlank() },
+                                        latitude = mockLocation.lat,
+                                        longitude = mockLocation.lng,
+                                        isDefault = true
+                                    )
+                                    addressDao.clearOtherDefaults(-1)
+                                    addressDao.insertAddress(newAddress)
+                                    onBack()
+                                }
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .padding(16.dp)
+                                .fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(imageVector = mockLocation.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Column {
+                                Text(text = mockLocation.alias, style = MaterialTheme.typography.titleMedium)
+                                Text(text = mockLocation.street, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Removido el Spacer(weight = 1f) que generaba el espacio oscuro/pared en pantallas pequeñas
+            Spacer(modifier = Modifier.height(8.dp))
 
             Button(
                 onClick = {
-                    val fullAddress = buildString {
-                        append(address.trim())
-                        if (reference.isNotBlank()) {
-                            append(" - Ref.: ")
-                            append(reference.trim())
+                    // Acción para Confirmar la dirección que haya quedado escrita
+                    // en el cajón "searchQuery"
+                    if (searchQuery.isNotBlank()) {
+                        scope.launch {
+                            val newAddress = AddressEntity(
+                                alias = "Nueva Búsqueda",
+                                streetAddress = searchQuery,
+                                referenceNotes = null, // La referencia ya no existe en esta pantalla
+                                latitude = -12.0970, // Fallback en caso de que no tenga coordenadas reales
+                                longitude = -77.0270,
+                                isDefault = true
+                            )
+                            addressDao.clearOtherDefaults(-1)
+                            addressDao.insertAddress(newAddress)
+                            onBack()
                         }
+                    } else {
+                        onBack()
                     }
-                    onSave(fullAddress)
                 },
-                enabled = validAddress,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 16.dp, top = 8.dp)
+                    .height(50.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                )
             ) {
-                Text("Guardar dirección")
+                Text(
+                    "Confirmar Dirección",
+                    style = MaterialTheme.typography.titleMedium
+                )
             }
         }
     }

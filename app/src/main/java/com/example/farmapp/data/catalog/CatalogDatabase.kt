@@ -5,14 +5,18 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
+import com.example.farmapp.data.address.AddressDao
+import com.example.farmapp.data.address.AddressEntity
+
 @Database(
-    entities = [CatalogProductEntity::class],
-    version = 2,
+    entities = [CatalogProductEntity::class, AddressEntity::class],
+    version = 3, // Aumentamos la versión por la nueva tabla
     exportSchema = false
 )
 abstract class CatalogDatabase : RoomDatabase() {
 
     abstract fun catalogProductDao(): CatalogProductDao
+    abstract fun addressDao(): AddressDao // Acceso a la libreta de direcciones
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -24,6 +28,25 @@ abstract class CatalogDatabase : RoomDatabase() {
                     ALTER TABLE catalog_products
                     ADD COLUMN active INTEGER
                     NOT NULL DEFAULT 1
+                    """.trimIndent()
+                )
+            }
+        }
+        
+        // Migración para la tabla de Direcciones del Checkout Inteligente
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `addresses` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, 
+                        `alias` TEXT NOT NULL, 
+                        `streetAddress` TEXT NOT NULL, 
+                        `referenceNotes` TEXT, 
+                        `latitude` REAL NOT NULL, 
+                        `longitude` REAL NOT NULL, 
+                        `isDefault` INTEGER NOT NULL
+                    )
                     """.trimIndent()
                 )
             }

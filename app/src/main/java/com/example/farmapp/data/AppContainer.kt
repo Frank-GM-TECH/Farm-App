@@ -97,6 +97,12 @@ import okhttp3.MediaType.Companion.toMediaType
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import retrofit2.converter.scalars.ScalarsConverterFactory
+import com.example.farmapp.BuildConfig
+import com.example.farmapp.data.address.AddressDao
+import com.example.farmapp.data.network.RoutesApiService
+import com.example.farmapp.data.logistics.LogisticsRepository
+import com.example.farmapp.data.logistics.NetworkLogisticsRepository
+import com.example.farmapp.data.network.PlacesApiService
 
 import com.example.farmapp.data.orders.OrderRepository
 import com.example.farmapp.data.orders.FirestoreOrderRepository
@@ -122,10 +128,17 @@ interface AppContainer {
     val orderRepository: OrderRepository
 
     // =====================================
-    // SERVICIOS REMOTOS
+    // SERVICIOS REMOTOS E INTELIGENCIA
     // =====================================
 
     val remoteProductsRepository: RemoteProductsRepository
+    
+    // IA LOGÍSTICA (GOOGLE MAPS PLATFORM)
+    val logisticsRepository: LogisticsRepository
+    val placesApiService: PlacesApiService
+    
+    // DIRECCIONES DEL USUARIO (ROOM)
+    val addressDao: AddressDao
 
     // =====================================
     // CATALOGO EDUCATIVO
@@ -244,7 +257,10 @@ class DefaultAppContainer(
             CatalogDatabase::class.java,
             "farmapp_catalog.db"
         )
-            .addMigrations(CatalogDatabase.MIGRATION_1_2)
+            .addMigrations(
+                CatalogDatabase.MIGRATION_1_2,
+                CatalogDatabase.MIGRATION_2_3 // Agregamos la migración para las direcciones
+            )
             .build()
     }
     override val catalogRealtimeSync: CatalogRealtimeSync by lazy {
@@ -368,6 +384,51 @@ class DefaultAppContainer(
         RetrofitRemoteProductsRepository(
             remoteProductsService
         )
+    }
+    
+    // =========================================
+    // SERVICIOS IA LOGÍSTICOS (GOOGLE MAPS)
+    // =========================================
+    
+    private val googleRoutesRetrofit: Retrofit by lazy {
+        Retrofit.Builder()
+            .baseUrl(RoutesApiService.BASE_URL)
+            .addConverterFactory(
+                json.asConverterFactory(
+                    "application/json".toMediaType()
+                )
+            )
+            .build()
+    }
+    
+    private val routesApiService: RoutesApiService by lazy {
+        googleRoutesRetrofit.create(RoutesApiService::class.java)
+    }
+    
+    private val googlePlacesRetrofit: Retrofit by lazy {
+        Retrofit.Builder()
+            .baseUrl(PlacesApiService.BASE_URL)
+            .addConverterFactory(
+                json.asConverterFactory(
+                    "application/json".toMediaType()
+                )
+            )
+            .build()
+    }
+
+    override val placesApiService: PlacesApiService by lazy {
+        googlePlacesRetrofit.create(PlacesApiService::class.java)
+    }
+    
+    override val logisticsRepository: LogisticsRepository by lazy {
+        NetworkLogisticsRepository(
+            routesApi = routesApiService,
+            apiKey = BuildConfig.MAPS_API_KEY
+        )
+    }
+    
+    override val addressDao: AddressDao by lazy {
+        catalogDatabase.addressDao()
     }
 
     // =========================================

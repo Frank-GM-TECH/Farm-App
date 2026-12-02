@@ -12,7 +12,7 @@
     //    apply(plugin = "com.google.gms.google-services")
     //}
 
-    android {
+android {
         namespace = "com.example.farmapp"
         compileSdk = 36
 
@@ -23,6 +23,10 @@
             versionCode = 1
             versionName = "0.1.0"
             testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+            
+            // MAPS_API_KEY
+            buildConfigField("String", "MAPS_API_KEY", "\"AIzaSyCPn8N4uI7Jg2X2UY2eAc76rWyC99jeU0Q\"")
+            manifestPlaceholders["MAPS_API_KEY"] = "AIzaSyCPn8N4uI7Jg2X2UY2eAc76rWyC99jeU0Q"
         }
 
         buildTypes {
@@ -174,6 +178,11 @@
         implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
         implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
         implementation("androidx.exifinterface:exifinterface:1.4.2")
+        
+        // Google Maps & Places para Logística (Versiones compatibles con SDK 35/36)
+        implementation("com.google.maps.android:maps-compose:6.1.1")
+        implementation("com.google.android.gms:play-services-maps:19.0.0")
+        implementation("com.google.android.libraries.places:places:4.0.0")
 
         implementation("io.coil-kt:coil-compose:2.6.0")
 

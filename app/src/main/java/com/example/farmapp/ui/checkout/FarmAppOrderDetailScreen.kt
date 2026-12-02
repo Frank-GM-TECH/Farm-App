@@ -70,6 +70,10 @@ data class OrderDetailUiState(
     val couponCode: String? = null,
     val discountCents: Long = 0L,
     val isProcessing: Boolean = false,
+    val isCalculatingLogistics: Boolean = false,
+    val etaMinutes: Int? = null,
+    val deliveryCost: Double? = null,
+    val logisticsError: String? = null,
     val confirmedOrderId: String? = null,
     val confirmedTotalCents: Long? = null,
     val submissionError: String? = null
@@ -116,7 +120,8 @@ fun FarmAppOrderDetailScreen(
         0L
     }
 
-    val total = subtotal - discount
+    val deliveryCostCents = orderUiState.deliveryCost?.let { (it * 100).toLong() } ?: 0L
+    val total = subtotal - discount + deliveryCostCents
 
     val hasDeliverySelection = when (
         orderUiState.deliveryMethod
@@ -213,10 +218,28 @@ fun FarmAppOrderDetailScreen(
                         )
                     }
 
+                    if (orderUiState.deliveryMethod == OrderDeliveryMethod.DELIVERY) {
+                        if (orderUiState.deliveryCost != null) {
+                            AmountRow(
+                                label = "Costo de envío (Delivery)",
+                                amount = deliveryCostCents
+                            )
+                        } else if (orderUiState.isCalculatingLogistics) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Costo de envío")
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            }
+                        }
+                    }
+
                     HorizontalDivider()
 
                     AmountRow(
-                        label = "Total",
+                        label = "Total a Pagar",
                         amount = total,
                         emphasized = true
                     )
@@ -375,22 +398,56 @@ fun FarmAppOrderDetailScreen(
 
                         Text(
                             text = orderUiState.deliveryAddress
-                                ?: "Todavía no has seleccionado una dirección."
+                                ?: "Todavía no has seleccionado una dirección.",
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        
+                        // IA LOGÍSTICA: Mostrar ETA predictivo de Google Maps
+                        if (orderUiState.isCalculatingLogistics) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(top = 8.dp)
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    "Google IA calculando ruta y tráfico...",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        } else if (orderUiState.etaMinutes != null) {
+                            Text(
+                                text = "Llegada estimada: ${orderUiState.etaMinutes} minutos",
+                                color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.padding(top = 8.dp)
+                            )
+                        } else if (orderUiState.logisticsError != null) {
+                            Text(
+                                text = orderUiState.logisticsError!!,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(top = 8.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        OutlinedTextField(
+                            value = orderUiState.otherRecipientName,
+                            onValueChange = onOtherRecipientNameChanged,
+                            label = { Text("Referencia (opcional)") },
+                            placeholder = { Text("Ej: Casa con puerta verde, timbre 3") },
+                            modifier = Modifier.fillMaxWidth()
                         )
 
                         TextButton(
-                            onClick = onOpenAddress
+                            onClick = onOpenAddress,
+                            modifier = Modifier.align(Alignment.End)
                         ) {
-                            Text("Agregar o cambiar dirección")
+                            Text("Cambiar dirección")
                         }
-
-                        Text(
-                            text = "El costo y plazo de delivery " +
-                                    "se calcularán más adelante.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color =
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
 
                     // RECOJO EN BOTICA

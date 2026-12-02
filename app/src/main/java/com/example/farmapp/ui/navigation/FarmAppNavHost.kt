@@ -55,6 +55,8 @@ import com.example.farmapp.ui.checkout.FarmAppDeliveryAddressScreen
 import com.example.farmapp.ui.checkout.FarmAppReceiptScreen
 import com.example.farmapp.ui.checkout.FarmAppCouponScreen
 import androidx.compose.runtime.rememberCoroutineScope
+import com.example.farmapp.FarmAppApplication
+import com.example.farmapp.ui.checkout.FarmAppMapPickerScreen
 import kotlinx.coroutines.launch
 
 /**
@@ -96,7 +98,7 @@ fun FarmAppNavHost(
     val cartUiState by cartViewModel.uiState.collectAsStateWithLifecycle()
 
     // HU04: estado del borrador de compra compartido entre rutas.
-    val checkoutViewModel: CheckoutViewModel = viewModel()
+    val checkoutViewModel: CheckoutViewModel = viewModel(factory = CheckoutViewModel.Factory)
 
     val orderUiState by checkoutViewModel.uiState.collectAsStateWithLifecycle()
 
@@ -763,19 +765,44 @@ fun FarmAppNavHost(
         // HU04: DIRECCIÓN DE ENTREGA
         // =========================================
 
-        composable(FarmAppDestinations.DELIVERY_ADDRESS) {
-
+        composable(FarmAppDestinations.DELIVERY_ADDRESS) { backStackEntry ->
             if (uiState.isAuthenticated) {
-
+                val addressDao = (LocalContext.current.applicationContext as FarmAppApplication).container.addressDao
+                val placesApi = (LocalContext.current.applicationContext as FarmAppApplication).container.placesApiService
+                
+                // Lee el valor devuelto por el mapa (si existe)
+                val mapSelectedAddress = backStackEntry.savedStateHandle.get<String>("map_selected_address")
+                
                 FarmAppDeliveryAddressScreen(
-                    currentAddress = orderUiState.deliveryAddress.orEmpty(),
-
+                    addressDao = addressDao,
+                    placesApi = placesApi,
+                    mapSelectedAddress = mapSelectedAddress,
                     onBack = {
                         navController.popBackStack()
                     },
+                    onOpenMapPicker = {
+                        // TODO: Navegar a pantalla de MapPicker (La crearemos a continuación)
+                        navController.navigate("map_picker")
+                    }
+                )
+            }
+        }
 
-                    onSave = { address ->
-                        checkoutViewModel.setDeliveryAddress(address)
+        // =========================================
+        // MAPA MANUAL (GOOGLE MAPS)
+        // =========================================
+
+        composable("map_picker") {
+            if (uiState.isAuthenticated) {
+                FarmAppMapPickerScreen(
+                    onLocationSelected = { addressName, lat, lng ->
+                        // Al seleccionar algo en el mapa, pasamos el valor de vuelta al DeliveryScreen
+                        // Lo guardamos en el SavedStateHandle para que la pantalla anterior lo lea
+                        navController.previousBackStackEntry
+                            ?.savedStateHandle
+                            ?.set("map_selected_address", addressName)
+                    },
+                    onBack = {
                         navController.popBackStack()
                     }
                 )

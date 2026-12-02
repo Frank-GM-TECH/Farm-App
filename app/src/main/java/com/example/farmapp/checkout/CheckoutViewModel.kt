@@ -17,6 +17,15 @@ import com.example.farmapp.data.orders.FirebaseCreateOrderRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import com.example.farmapp.FarmAppApplication
+import com.example.farmapp.data.address.AddressDao
+import com.example.farmapp.data.address.AddressEntity
+import com.example.farmapp.data.logistics.LogisticsRepository
+import kotlinx.coroutines.flow.firstOrNull
 
 
 /**
@@ -27,7 +36,10 @@ import java.util.UUID
  *
  * No procesa pagos reales.
  */
-class CheckoutViewModel : ViewModel() {
+class CheckoutViewModel(
+    private val logisticsRepository: LogisticsRepository,
+    private val addressDao: AddressDao
+) : ViewModel() {
 
     private val _uiState =
         MutableStateFlow(OrderDetailUiState())
@@ -39,6 +51,59 @@ class CheckoutViewModel : ViewModel() {
     }
 
     private var pendingRequest: CreateOrderRequest? = null
+
+    init {
+        // Cargar dirección por defecto y calcular logística inicial
+        // Usamos collect para ESCUCHAR CONTINUAMENTE los cambios en Room
+        viewModelScope.launch {
+            addressDao.getDefaultAddress().collect { defaultAddress ->
+                if (defaultAddress != null) {
+                    // Seteamos la dirección para la UI
+                    val fullAddressStr = buildString {
+                        append(defaultAddress.streetAddress)
+                        if (!defaultAddress.referenceNotes.isNullOrBlank()) {
+                            append(" - Ref.: ${defaultAddress.referenceNotes}")
+                        }
+                    }
+                    setDeliveryAddress(fullAddressStr)
+                    
+                    // Solo calculamos si el método de entrega es DELIVERY
+                    if (_uiState.value.deliveryMethod == OrderDeliveryMethod.DELIVERY) {
+                        calculateLogistics(defaultAddress.latitude, defaultAddress.longitude)
+                    }
+                }
+            }
+        }
+    }
+    
+    // =====================================
+    // CÁLCULO INTELIGENTE (GOOGLE MAPS)
+    // =====================================
+    
+    fun calculateLogistics(lat: Double, lng: Double) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isCalculatingLogistics = true, logisticsError = null) }
+            
+            val result = logisticsRepository.getDeliveryEstimate(lat, lng)
+            
+            result.onSuccess { estimate ->
+                _uiState.update { 
+                    it.copy(
+                        isCalculatingLogistics = false,
+                        etaMinutes = estimate.estimatedMinutes,
+                        deliveryCost = estimate.deliveryCost
+                    )
+                }
+            }.onFailure { error ->
+                _uiState.update { 
+                    it.copy(
+                        isCalculatingLogistics = false,
+                        logisticsError = "No se pudo calcular el tiempo de envío."
+                    )
+                }
+            }
+        }
+    }
 
     // =====================================
     // TIPO DE ENTREGA
@@ -423,5 +488,19 @@ class CheckoutViewModel : ViewModel() {
     fun resetCheckout() {
         pendingRequest = null
         _uiState.value = OrderDetailUiState()
+    }
+    
+    companion object {
+        val Factory: ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                val application = (this[APPLICATION_KEY] as FarmAppApplication)
+                val logisticsRepo = application.container.logisticsRepository
+                val addressDao = application.container.addressDao
+                CheckoutViewModel(
+                    logisticsRepository = logisticsRepo,
+                    addressDao = addressDao
+                )
+            }
+        }
     }
 }
