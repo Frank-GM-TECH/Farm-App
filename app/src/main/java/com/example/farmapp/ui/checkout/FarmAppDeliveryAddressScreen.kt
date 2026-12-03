@@ -71,7 +71,13 @@ fun FarmAppDeliveryAddressScreen(
     val scope = rememberCoroutineScope()
 
     // Efecto para buscar predicciones a la nueva API REST directamente
-    LaunchedEffect(searchQuery) {
+    LaunchedEffect(searchQuery, selectedLatitude, selectedLongitude) {
+        // Ya se seleccionó una dirección verificada por mapa o Place Details.
+        // No volver a abrir las sugerencias por el mismo texto.
+        if (selectedLatitude != null && selectedLongitude != null) {
+            predictions = emptyList()
+            return@LaunchedEffect
+        }
         if (searchQuery.length < 3) {
             predictions = emptyList()
             return@LaunchedEffect
