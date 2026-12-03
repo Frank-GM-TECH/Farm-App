@@ -104,10 +104,15 @@ class AuthViewModel(
                 // no registrar ID tokens, correos ni mensajes de excepción.
                 val diagnosticCode = (error as? FirebaseAuthException)?.errorCode
                     ?: error.javaClass.simpleName
-                Log.e(
-                    "FarmAppGoogleAuth",
-                    "Firebase rechazó o no pudo completar Google Sign-In: $diagnosticCode"
-                )
+                // En tests JVM android.util.Log no tiene implementación real.
+                // Un fallo del diagnóstico nunca debe impedir informar el error
+                // al usuario ni dejar isLoading en true.
+                runCatching {
+                    Log.e(
+                        "FarmAppGoogleAuth",
+                        "Firebase rechazó o no pudo completar Google Sign-In: $diagnosticCode"
+                    )
+                }
                 _uiState.update {
                     it.copy(
                         isLoading = false,
