@@ -48,12 +48,23 @@ fun FarmAppDeliveryAddressScreen(
     addressDao: AddressDao,
     placesApi: PlacesApiService,
     mapSelectedAddress: String? = null,
+    mapSelectedLatitude: Double? = null,
+    mapSelectedLongitude: Double? = null,
     onBack: () -> Unit,
     onOpenMapPicker: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var reference by rememberSaveable { mutableStateOf("") }
     var searchQuery by rememberSaveable(mapSelectedAddress) { mutableStateOf(mapSelectedAddress ?: "") }
+    // Las coordenadas solo son válidas si vienen del mapa o de Place Details.
+    // Una dirección tecleada libremente nunca recibe coordenadas inventadas.
+    var selectedLatitude by rememberSaveable(mapSelectedAddress, mapSelectedLatitude, mapSelectedLongitude) {
+        mutableStateOf(mapSelectedLatitude)
+    }
+    var selectedLongitude by rememberSaveable(mapSelectedAddress, mapSelectedLatitude, mapSelectedLongitude) {
+        mutableStateOf(mapSelectedLongitude)
+    }
+    var locationError by remember { mutableStateOf(false) }
     var predictions by remember { mutableStateOf<List<Suggestion>>(emptyList()) }
     var isFetchingPlace by remember { mutableStateOf(false) }
 
@@ -109,7 +120,12 @@ fun FarmAppDeliveryAddressScreen(
             // Búsqueda interactiva de direcciones (A donde)
             OutlinedTextField(
                 value = searchQuery,
-                onValueChange = { searchQuery = it },
+                onValueChange = {
+                    searchQuery = it
+                    selectedLatitude = null
+                    selectedLongitude = null
+                    locationError = false
+                },
                 placeholder = { Text("A dónde") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = { 
@@ -147,11 +163,14 @@ fun FarmAppDeliveryAddressScreen(
                                             val latLng = details.location
                                             
                                             if (latLng != null) {
-                                                // 1. En vez de guardar y volver, solo escribimos el nombre de la calle
-                                                // en el cajón de "A donde"
+                                                // Guardar juntos el texto Y las coordenadas reales del lugar.
                                                 searchQuery = details.formattedAddress ?: text
-                                                // 2. Limpiamos las predicciones para cerrar el menú desplegable
+                                                selectedLatitude = latLng.latitude
+                                                selectedLongitude = latLng.longitude
+                                                locationError = false
                                                 predictions = emptyList()
+                                            } else {
+                                                locationError = true
                                             }
                                         } catch (e: Exception) {
                                             Log.e("FarmAppPlaces", "Error de geocodificación REST", e)
@@ -218,25 +237,35 @@ fun FarmAppDeliveryAddressScreen(
             // Removido el Spacer(weight = 1f) que generaba el espacio oscuro/pared en pantallas pequeñas
             Spacer(modifier = Modifier.height(8.dp))
 
+            if (locationError) {
+                Text(
+                    "Selecciona una sugerencia válida o marca el punto en el mapa antes de guardar.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
             Button(
                 onClick = {
-                    // Acción para Confirmar la dirección que haya quedado escrita
-                    // en el cajón "searchQuery"
-                    if (searchQuery.isNotBlank()) {
-                        scope.launch {
-                            val newAddress = AddressEntity(
-                                alias = "Nueva Búsqueda",
-                                streetAddress = searchQuery,
-                                referenceNotes = null, // La referencia ya no existe en esta pantalla
-                                latitude = -12.0970, // Fallback en caso de que no tenga coordenadas reales
-                                longitude = -77.0270,
-                                isDefault = true
-                            )
-                            addressDao.clearOtherDefaults(-1)
-                            addressDao.insertAddress(newAddress)
-                            onBack()
-                        }
-                    } else {
+                    val lat = selectedLatitude
+                    val lng = selectedLongitude
+                    val validCoordinates = lat != null && lng != null &&
+                        lat.isFinite() && lng.isFinite() &&
+                        lat in -90.0..90.0 && lng in -180.0..180.0
+                    if (searchQuery.isBlank() || !validCoordinates) {
+                        locationError = true
+                        return@Button
+                    }
+                    scope.launch {
+                        val newAddress = AddressEntity(
+                            alias = "Nueva Búsqueda",
+                            streetAddress = searchQuery.trim(),
+                            referenceNotes = reference.takeIf { it.isNotBlank() },
+                            latitude = lat!!,
+                            longitude = lng!!,
+                            isDefault = true
+                        )
+                        addressDao.clearOtherDefaults(-1)
+                        addressDao.insertAddress(newAddress)
                         onBack()
                     }
                 },
