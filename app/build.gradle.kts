@@ -1,3 +1,5 @@
+import java.util.Properties
+
     plugins {
         id("com.android.application")
         id("org.jetbrains.kotlin.android")
@@ -15,7 +17,7 @@
 // La clave de Maps SDK se suministra SOLO desde local.properties (ignorado por Git)
 // o desde la variable de entorno MAPS_API_KEY. Debe tener restricciones Android.
 val mapsApiKey = run {
-    val properties = java.util.Properties()
+    val properties = Properties()
     val local = rootProject.file("local.properties")
     if (local.isFile) local.inputStream().use { properties.load(it) }
     properties.getProperty("MAPS_API_KEY")?.takeIf { it.isNotBlank() }
