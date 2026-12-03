@@ -20,6 +20,7 @@ data class FarmOrder(
     val items: List<OrderLine> = emptyList(),
     val subtotalCents: Long = 0L,
     val discountCents: Long = 0L,
+    val deliveryFeeCents: Long = 0L,
     val totalCents: Long = 0L,
     val deliveryMethod: String = "",
     val deliveryAddress: String? = null,
@@ -35,7 +36,7 @@ data class FarmOrder(
         if (id.isBlank() || userId.isBlank() || items.isEmpty()) return false
         if (items.any { it.sku.isBlank() || it.quantity <= 0 || it.unitPriceCents < 0 }) return false
         if (subtotalCents < 0 || discountCents < 0 || discountCents > subtotalCents) return false
-        if (totalCents != subtotalCents - discountCents) return false
+        if (deliveryFeeCents < 0L || totalCents != subtotalCents - discountCents + deliveryFeeCents) return false
         if (paymentMethod.isBlank() || receiptType.isBlank()) return false
         if (deliveryMethod == "DELIVERY" && deliveryAddress.isNullOrBlank()) return false
         if (deliveryMethod == "PICKUP" && pickupStoreId.isNullOrBlank()) return false
