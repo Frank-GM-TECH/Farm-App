@@ -73,6 +73,7 @@ data class OrderDetailUiState(
     val isCalculatingLogistics: Boolean = false,
     val etaMinutes: Int? = null,
     val deliveryCost: Double? = null,
+    val deliveryQuoteId: String? = null,
     val logisticsError: String? = null,
     val confirmedOrderId: String? = null,
     val confirmedTotalCents: Long? = null,
@@ -120,7 +121,8 @@ fun FarmAppOrderDetailScreen(
         0L
     }
 
-    val deliveryCostCents = orderUiState.deliveryCost?.let { (it * 100).toLong() } ?: 0L
+    // Evitar errores de redondeo entre céntimos cotizados y soles mostrados.
+    val deliveryCostCents = orderUiState.deliveryCost?.let { kotlin.math.round(it * 100).toLong() } ?: 0L
     val total = subtotal - discount + deliveryCostCents
 
     val hasDeliverySelection = when (
@@ -159,6 +161,12 @@ fun FarmAppOrderDetailScreen(
     val hasUnavailableItems =
         unavailableItems.isNotEmpty()
 
+    val hasValidDeliveryQuote = orderUiState.deliveryMethod != OrderDeliveryMethod.DELIVERY ||
+        (orderUiState.deliveryQuoteId != null &&
+            orderUiState.deliveryCost != null &&
+            !orderUiState.isCalculatingLogistics &&
+            orderUiState.logisticsError == null)
+
     val canConfirm =
         cartUiState.items.isNotEmpty() &&
                 !cartUiState.isLoading &&
@@ -167,6 +175,7 @@ fun FarmAppOrderDetailScreen(
                 orderUiState.confirmedOrderId == null &&
                 !hasUnavailableItems &&
                 hasDeliverySelection &&
+                hasValidDeliveryQuote &&
                 !orderUiState.paymentMethod.isNullOrBlank() &&
                 hasReceipt &&
                 validDiscount
