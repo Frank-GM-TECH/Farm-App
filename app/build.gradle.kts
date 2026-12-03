@@ -12,6 +12,18 @@
     //    apply(plugin = "com.google.gms.google-services")
     //}
 
+// La clave de Maps SDK se suministra SOLO desde local.properties (ignorado por Git)
+// o desde la variable de entorno MAPS_API_KEY. Debe tener restricciones Android.
+val mapsApiKey = run {
+    val properties = java.util.Properties()
+    val local = rootProject.file("local.properties")
+    if (local.isFile) local.inputStream().use { properties.load(it) }
+    properties.getProperty("MAPS_API_KEY")?.takeIf { it.isNotBlank() }
+        ?: providers.environmentVariable("MAPS_API_KEY").orNull.orEmpty()
+}
+val mapsApiKeyLiteral = "\\"" + mapsApiKey.replace("\\", "\\\\")
+    .replace("\\"", "\\\"") + "\\""
+
 android {
         namespace = "com.example.farmapp"
         compileSdk = 36
@@ -24,9 +36,10 @@ android {
             versionName = "0.1.0"
             testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
             
-            // MAPS_API_KEY
-            buildConfigField("String", "MAPS_API_KEY", "\"AIzaSyCPn8N4uI7Jg2X2UY2eAc76rWyC99jeU0Q\"")
-            manifestPlaceholders["MAPS_API_KEY"] = "AIzaSyCPn8N4uI7Jg2X2UY2eAc76rWyC99jeU0Q"
+            // Una clave vacía permite compilar, pero el mapa exige configurar
+            // MAPS_API_KEY localmente antes de utilizar Google Maps/Places.
+            buildConfigField("String", "MAPS_API_KEY", mapsApiKeyLiteral)
+            manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
         }
 
         buildTypes {
