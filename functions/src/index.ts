@@ -4,6 +4,7 @@ import {onCall, HttpsError} from "firebase-functions/v2/https";
 import {initializeApp} from "firebase-admin/app";
 import {getFirestore} from "firebase-admin/firestore";
 import {defineBoolean} from "firebase-functions/params";
+export {quoteDelivery} from "./deliveryQuotes";
 
 setGlobalOptions({
   region: "us-central1",
@@ -30,6 +31,8 @@ interface CreateOrderInput {
   couponCode?: string | null;
   deliveryMethod: "DELIVERY" | "PICKUP";
   deliveryAddress?: string | null;
+  // Identificador de cotización creada por Cloud Functions (nunca precio cliente).
+  deliveryQuoteId?: string | null;
   pickupStoreId?: string | null;
   paymentMethod: string;
   receiptType: string;
@@ -210,6 +213,13 @@ export const createOrder = onCall(
       );
     }
 
+    if (data.deliveryQuoteId != null &&
+        (data.deliveryMethod !== "DELIVERY" ||
+         typeof data.deliveryQuoteId !== "string" ||
+         !/^[a-zA-Z0-9]{16,80}$/.test(data.deliveryQuoteId))) {
+      throw new HttpsError("invalid-argument", "Cotización de envío inválida.");
+    }
+
     // Normalizar los datos para identificar reintentos idénticos.
     const normalizedItems = data.items
       .map((item) => ({
@@ -224,6 +234,8 @@ export const createOrder = onCall(
       deliveryMethod: data.deliveryMethod,
       deliveryAddress: data.deliveryMethod === "DELIVERY" ?
         data.deliveryAddress!.trim() : null,
+      deliveryQuoteId: data.deliveryMethod === "DELIVERY" ?
+        (data.deliveryQuoteId || null) : null,
       pickupStoreId: data.deliveryMethod === "PICKUP" ?
         data.pickupStoreId! : null,
       paymentMethod: data.paymentMethod,
@@ -269,8 +281,43 @@ export const createOrder = onCall(
           subtotalCents: previous.subtotalCents,
           discountCents: previous.discountCents,
           totalCents: previous.totalCents,
+          deliveryFeeCents: previous.deliveryFeeCents ?? 0,
           message: "Pedido recuperado sin descontar stock nuevamente.",
         };
+      }
+
+      // El costo procede de una cotización de la misma cuenta, emitida por
+      // nuestro backend. Los clientes anteriores sin quote conservan su
+      // comportamiento de demostración (sin cobrar envío); retirarlo en V3.
+      let deliveryFeeCents = 0;
+      let deliveryLatitude: number | null = null;
+      let deliveryLongitude: number | null = null;
+      let deliveryDistanceMeters: number | null = null;
+      let deliveryEstimatedMinutes: number | null = null;
+      if (orderRequest.deliveryQuoteId) {
+        const quoteRef = db.collection("users").doc(uid)
+          .collection("deliveryQuotes").doc(orderRequest.deliveryQuoteId);
+        const quoteSnapshot = await transaction.get(quoteRef);
+        const quote = quoteSnapshot.data();
+        if (!quoteSnapshot.exists ||
+            !Number.isSafeInteger(quote?.deliveryFeeCents) ||
+            quote.deliveryFeeCents < 500 ||
+            !Number.isSafeInteger(quote.expiresAtMillis) ||
+            quote.expiresAtMillis < Date.now() ||
+            typeof quote.latitude !== "number" ||
+            typeof quote.longitude !== "number" ||
+            !Number.isSafeInteger(quote.distanceMeters) ||
+            !Number.isSafeInteger(quote.estimatedMinutes)) {
+          throw new HttpsError(
+            "failed-precondition",
+            "La cotización de delivery venció o no es válida. Vuelve a calcularla."
+          );
+        }
+        deliveryFeeCents = quote.deliveryFeeCents;
+        deliveryLatitude = quote.latitude;
+        deliveryLongitude = quote.longitude;
+        deliveryDistanceMeters = quote.distanceMeters;
+        deliveryEstimatedMinutes = quote.estimatedMinutes;
       }
 
       const productSnapshots = [];
@@ -355,7 +402,10 @@ export const createOrder = onCall(
       const discountCents = couponCode === "FARMAPP10" ?
         Math.floor(subtotalCents / 10) : 0;
 
-      const totalCents = subtotalCents - discountCents;
+      const totalCents = subtotalCents - discountCents + deliveryFeeCents;
+      if (!Number.isSafeInteger(totalCents)) {
+        throw new HttpsError("invalid-argument", "El importe excede el límite permitido.");
+      }
       const createdAtMillis = Date.now();
 
       // Escrituras atómicas: inventario y pedido.
@@ -374,6 +424,12 @@ export const createOrder = onCall(
         subtotalCents,
         discountCents,
         totalCents,
+        deliveryFeeCents,
+        deliveryQuoteId: orderRequest.deliveryQuoteId,
+        deliveryLatitude,
+        deliveryLongitude,
+        deliveryDistanceMeters,
+        deliveryEstimatedMinutes,
         deliveryMethod: orderRequest.deliveryMethod,
         deliveryAddress: orderRequest.deliveryAddress,
         pickupStoreId: orderRequest.pickupStoreId,
@@ -394,6 +450,7 @@ export const createOrder = onCall(
         subtotalCents,
         discountCents,
         totalCents,
+        deliveryFeeCents,
         message: "Pedido de demostración registrado correctamente.",
       };
     });
