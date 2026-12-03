@@ -295,11 +295,12 @@ export const createOrder = onCall(
       let deliveryDistanceMeters: number | null = null;
       let deliveryEstimatedMinutes: number | null = null;
       if (orderRequest.deliveryQuoteId) {
-        const quoteRef = db.collection("users").doc(uid)
-          .collection("deliveryQuotes").doc(orderRequest.deliveryQuoteId);
+        const quoteRef = db.collection("serverDeliveryQuotes")
+          .doc(orderRequest.deliveryQuoteId);
         const quoteSnapshot = await transaction.get(quoteRef);
         const quote = quoteSnapshot.data();
         if (!quoteSnapshot.exists ||
+            quote?.userId !== uid ||
             !Number.isSafeInteger(quote?.deliveryFeeCents) ||
             quote.deliveryFeeCents < 500 ||
             !Number.isSafeInteger(quote.expiresAtMillis) ||
