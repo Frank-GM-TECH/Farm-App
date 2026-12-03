@@ -51,6 +51,7 @@ class CheckoutViewModel(
     }
 
     private var pendingRequest: CreateOrderRequest? = null
+    private var logisticsGeneration = 0L
 
     init {
         // Cargar dirección por defecto y calcular logística inicial
@@ -81,24 +82,37 @@ class CheckoutViewModel(
     // =====================================
     
     fun calculateLogistics(lat: Double, lng: Double) {
+        // Solo la respuesta más reciente puede actualizar el checkout.
+        val currentGeneration = ++logisticsGeneration
+        _uiState.update {
+            it.copy(
+                isCalculatingLogistics = true,
+                deliveryCost = null,
+                deliveryQuoteId = null,
+                etaMinutes = null,
+                logisticsError = null
+            )
+        }
         viewModelScope.launch {
-            _uiState.update { it.copy(isCalculatingLogistics = true, logisticsError = null) }
-            
             val result = logisticsRepository.getDeliveryEstimate(lat, lng)
-            
+            if (currentGeneration != logisticsGeneration ||
+                _uiState.value.deliveryMethod != OrderDeliveryMethod.DELIVERY) {
+                return@launch
+            }
             result.onSuccess { estimate ->
-                _uiState.update { 
+                _uiState.update {
                     it.copy(
                         isCalculatingLogistics = false,
                         etaMinutes = estimate.estimatedMinutes,
-                        deliveryCost = estimate.deliveryCost
+                        deliveryCost = estimate.deliveryCost,
+                        deliveryQuoteId = estimate.quoteId
                     )
                 }
-            }.onFailure { error ->
-                _uiState.update { 
+            }.onFailure {
+                _uiState.update {
                     it.copy(
                         isCalculatingLogistics = false,
-                        logisticsError = "No se pudo calcular el tiempo de envío."
+                        logisticsError = "No se pudo cotizar el envío. Revisa la dirección e inténtalo de nuevo."
                     )
                 }
             }
@@ -126,9 +140,15 @@ class CheckoutViewModel(
                 }
 
                 OrderDeliveryMethod.PICKUP -> {
+                    logisticsGeneration++
                     current.copy(
                         deliveryMethod = method,
-                        deliveryAddress = null
+                        deliveryAddress = null,
+                        deliveryCost = null,
+                        deliveryQuoteId = null,
+                        etaMinutes = null,
+                        isCalculatingLogistics = false,
+                        logisticsError = null
                     )
                 }
             }
@@ -145,7 +165,11 @@ class CheckoutViewModel(
                 deliveryMethod = OrderDeliveryMethod.DELIVERY,
                 deliveryAddress =
                     address.trim().takeIf(String::isNotBlank),
-                pickupStore = null
+                pickupStore = null,
+                deliveryCost = null,
+                deliveryQuoteId = null,
+                etaMinutes = null,
+                logisticsError = null
             )
         }
     }
@@ -155,10 +179,15 @@ class CheckoutViewModel(
     // =====================================
 
     fun setPickupStore(store: PickupStoreUi) {
+        logisticsGeneration++
         _uiState.update {
             it.copy(
                 deliveryMethod = OrderDeliveryMethod.PICKUP,
                 deliveryAddress = null,
+                deliveryCost = null,
+                deliveryQuoteId = null,
+                etaMinutes = null,
+                isCalculatingLogistics = false,
                 pickupStore = store
             )
         }
@@ -390,6 +419,14 @@ class CheckoutViewModel(
             return
         }
 
+        if (deliveryMethod == OrderDeliveryMethod.DELIVERY &&
+            (state.deliveryQuoteId.isNullOrBlank() ||
+                state.deliveryCost == null ||
+                state.isCalculatingLogistics)) {
+            showError("Cotiza el delivery antes de confirmar el pedido.")
+            return
+        }
+
         val proposedRequest = CreateOrderRequest(
             requestId = "APP-" +
                     UUID.randomUUID().toString().replace("-", ""),
@@ -404,6 +441,9 @@ class CheckoutViewModel(
             receiptType = receiptType,
             couponCode = state.couponCode,
             deliveryAddress = deliveryAddress,
+            deliveryQuoteId = if (deliveryMethod == OrderDeliveryMethod.DELIVERY) {
+                state.deliveryQuoteId
+            } else null,
             pickupStoreId = pickupStoreId,
             invoiceRuc = if (receiptType == "Factura") {
                 state.invoiceRuc
@@ -486,6 +526,7 @@ class CheckoutViewModel(
     // =====================================
 
     fun resetCheckout() {
+        logisticsGeneration++
         pendingRequest = null
         _uiState.value = OrderDetailUiState()
     }
