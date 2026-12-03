@@ -146,6 +146,7 @@ class CheckoutViewModel(
     fun selectDeliveryMethod(
         method: OrderDeliveryMethod
     ) {
+        if (method == OrderDeliveryMethod.PICKUP) logisticsGeneration++
         _uiState.update { current ->
 
             when (method) {
@@ -160,7 +161,6 @@ class CheckoutViewModel(
                 }
 
                 OrderDeliveryMethod.PICKUP -> {
-                    logisticsGeneration++
                     current.copy(
                         deliveryMethod = method,
                         deliveryAddress = null,
