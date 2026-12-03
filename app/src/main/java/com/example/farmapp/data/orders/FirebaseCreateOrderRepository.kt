@@ -23,6 +23,7 @@ data class CreateOrderRequest(
     val receiptType: String,
     val couponCode: String? = null,
     val deliveryAddress: String? = null,
+    val deliveryQuoteId: String? = null,
     val pickupStoreId: String? = null,
     val invoiceRuc: String? = null,
     val invoiceBusinessName: String? = null
@@ -37,6 +38,7 @@ data class CreateOrderResult(
     val subtotalCents: Long,
     val discountCents: Long,
     val totalCents: Long,
+    val deliveryFeeCents: Long,
     val reused: Boolean
 )
 
@@ -91,6 +93,7 @@ class FirebaseCreateOrderRepository(
             "couponCode" to request.couponCode,
             "deliveryMethod" to request.deliveryMethod,
             "deliveryAddress" to request.deliveryAddress,
+            "deliveryQuoteId" to request.deliveryQuoteId,
             "pickupStoreId" to request.pickupStoreId,
             "paymentMethod" to request.paymentMethod,
             "receiptType" to request.receiptType,
@@ -136,11 +139,13 @@ class FirebaseCreateOrderRepository(
             ?.toLong()
             ?: error("Total no recibido.")
 
+        val deliveryFeeCents = (result["deliveryFeeCents"] as? Number)?.toLong() ?: 0L
         check(
             subtotal >= 0L &&
                     discount >= 0L &&
                     discount <= subtotal &&
-                    total == subtotal - discount
+                    deliveryFeeCents >= 0L &&
+                    total == subtotal - discount + deliveryFeeCents
         ) {
             "Los importes recibidos son inconsistentes."
         }
@@ -153,6 +158,7 @@ class FirebaseCreateOrderRepository(
             subtotalCents = subtotal,
             discountCents = discount,
             totalCents = total,
+            deliveryFeeCents = deliveryFeeCents,
             reused = reused
         )
     }
