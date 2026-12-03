@@ -102,6 +102,7 @@ import com.example.farmapp.data.address.AddressDao
 import com.example.farmapp.data.network.RoutesApiService
 import com.example.farmapp.data.logistics.LogisticsRepository
 import com.example.farmapp.data.logistics.NetworkLogisticsRepository
+import com.example.farmapp.data.logistics.FirebaseLogisticsRepository
 import com.example.farmapp.data.network.PlacesApiService
 
 import com.example.farmapp.data.orders.OrderRepository
@@ -421,10 +422,7 @@ class DefaultAppContainer(
     }
     
     override val logisticsRepository: LogisticsRepository by lazy {
-        NetworkLogisticsRepository(
-            routesApi = routesApiService,
-            apiKey = BuildConfig.MAPS_API_KEY
-        )
+        FirebaseLogisticsRepository()
     }
     
     override val addressDao: AddressDao by lazy {
