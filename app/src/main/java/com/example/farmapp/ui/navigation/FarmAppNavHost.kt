@@ -770,13 +770,24 @@ fun FarmAppNavHost(
                 val addressDao = (LocalContext.current.applicationContext as FarmAppApplication).container.addressDao
                 val placesApi = (LocalContext.current.applicationContext as FarmAppApplication).container.placesApiService
                 
-                // Lee el valor devuelto por el mapa (si existe)
-                val mapSelectedAddress = backStackEntry.savedStateHandle.get<String>("map_selected_address")
-                
+                // SavedStateHandle: observar texto Y coordenadas del mapa al volver.
+                // getStateFlow permite que Compose se recomponga tras confirmar el pin.
+                val mapSelectedAddress by backStackEntry.savedStateHandle
+                    .getStateFlow<String?>("map_selected_address", null)
+                    .collectAsStateWithLifecycle()
+                val mapSelectedLatitude by backStackEntry.savedStateHandle
+                    .getStateFlow<Double?>("map_selected_latitude", null)
+                    .collectAsStateWithLifecycle()
+                val mapSelectedLongitude by backStackEntry.savedStateHandle
+                    .getStateFlow<Double?>("map_selected_longitude", null)
+                    .collectAsStateWithLifecycle()
+
                 FarmAppDeliveryAddressScreen(
                     addressDao = addressDao,
                     placesApi = placesApi,
                     mapSelectedAddress = mapSelectedAddress,
+                    mapSelectedLatitude = mapSelectedLatitude,
+                    mapSelectedLongitude = mapSelectedLongitude,
                     onBack = {
                         navController.popBackStack()
                     },
@@ -798,9 +809,11 @@ fun FarmAppNavHost(
                     onLocationSelected = { addressName, lat, lng ->
                         // Al seleccionar algo en el mapa, pasamos el valor de vuelta al DeliveryScreen
                         // Lo guardamos en el SavedStateHandle para que la pantalla anterior lo lea
-                        navController.previousBackStackEntry
-                            ?.savedStateHandle
-                            ?.set("map_selected_address", addressName)
+                        navController.previousBackStackEntry?.savedStateHandle?.apply {
+                            set("map_selected_address", addressName)
+                            set("map_selected_latitude", lat)
+                            set("map_selected_longitude", lng)
+                        }
                     },
                     onBack = {
                         navController.popBackStack()
