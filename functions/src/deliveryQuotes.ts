@@ -79,9 +79,11 @@ export const quoteDelivery = onCall(
     const deliveryFeeCents = Math.max(500, 300 + Math.round(distanceMeters * 150 / 1000));
     const estimatedMinutes = Math.ceil(durationSeconds / 60);
     const now = Date.now();
-    const quoteRef = getFirestore().collection("users").doc(uid)
-      .collection("deliveryQuotes").doc();
+    // Colección exclusivamente del servidor; las reglas Firestore del
+    // cliente deben prohibir cualquier escritura/lectura de estas cotizaciones.
+    const quoteRef = getFirestore().collection("serverDeliveryQuotes").doc();
     await quoteRef.set({
+      userId: uid,
       latitude, longitude, distanceMeters, estimatedMinutes, deliveryFeeCents,
       createdAt: Timestamp.fromMillis(now),
       expiresAtMillis: now + QUOTE_VALIDITY_MS,
