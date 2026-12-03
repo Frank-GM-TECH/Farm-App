@@ -234,8 +234,10 @@ export const createOrder = onCall(
       deliveryMethod: data.deliveryMethod,
       deliveryAddress: data.deliveryMethod === "DELIVERY" ?
         data.deliveryAddress!.trim() : null,
+      // Conservar la huella histórica de pedidos sin cotización:
+      // JSON.stringify omite undefined y no rompe reintentos de Play 0.2.0.
       deliveryQuoteId: data.deliveryMethod === "DELIVERY" ?
-        (data.deliveryQuoteId || null) : null,
+        (data.deliveryQuoteId || undefined) : undefined,
       pickupStoreId: data.deliveryMethod === "PICKUP" ?
         data.pickupStoreId! : null,
       paymentMethod: data.paymentMethod,
@@ -426,7 +428,7 @@ export const createOrder = onCall(
         discountCents,
         totalCents,
         deliveryFeeCents,
-        deliveryQuoteId: orderRequest.deliveryQuoteId,
+        deliveryQuoteId: orderRequest.deliveryQuoteId ?? null,
         deliveryLatitude,
         deliveryLongitude,
         deliveryDistanceMeters,
