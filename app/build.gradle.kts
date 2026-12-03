@@ -21,8 +21,8 @@ val mapsApiKey = run {
     properties.getProperty("MAPS_API_KEY")?.takeIf { it.isNotBlank() }
         ?: providers.environmentVariable("MAPS_API_KEY").orNull.orEmpty()
 }
-val mapsApiKeyLiteral = "\\"" + mapsApiKey.replace("\\", "\\\\")
-    .replace("\\"", "\\\"") + "\\""
+val mapsApiKeyLiteral = "\"" + mapsApiKey.replace("\\", "\\\\")
+    .replace("\"", "\\\"") + "\""
 
 android {
         namespace = "com.example.farmapp"
