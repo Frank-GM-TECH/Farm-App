@@ -299,9 +299,9 @@ export const createOrder = onCall(
           .doc(orderRequest.deliveryQuoteId);
         const quoteSnapshot = await transaction.get(quoteRef);
         const quote = quoteSnapshot.data();
-        if (!quoteSnapshot.exists ||
-            quote?.userId !== uid ||
-            !Number.isSafeInteger(quote?.deliveryFeeCents) ||
+        if (!quoteSnapshot.exists || !quote ||
+            quote.userId !== uid ||
+            !Number.isSafeInteger(quote.deliveryFeeCents) ||
             quote.deliveryFeeCents < 500 ||
             !Number.isSafeInteger(quote.expiresAtMillis) ||
             quote.expiresAtMillis < Date.now() ||
