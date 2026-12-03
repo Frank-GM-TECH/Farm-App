@@ -12,6 +12,10 @@ import com.example.farmapp.data.background.ReportWorkUiState
 
 // HU03 - Repositorio del catalogo persistente.
 import com.example.farmapp.data.catalog.CatalogProductRepository
+import com.example.farmapp.data.catalog.CatalogRealtimeSync
+import com.example.farmapp.data.address.AddressDao
+import com.example.farmapp.data.logistics.LogisticsRepository
+import com.example.farmapp.data.network.PlacesApiService
 
 // HU04 - Repositorio del carrito offline.
 import com.example.farmapp.data.cart.CartRepository
@@ -78,6 +82,23 @@ class ManualDiViewModelTest {
     private class FakeAppContainer(
         override val remoteProductsRepository: RemoteProductsRepository
     ) : AppContainer {
+
+        // =========================================
+        // HU05 - MAPAS, LOGISTICA Y DIRECCIONES
+        // =========================================
+        // Estos servicios no participan en las pruebas de Retrofit educativo.
+        // Getters explícitos impiden inicializar Firebase/Room o hacer red.
+        override val logisticsRepository: LogisticsRepository
+            get() = error("La logística no se utiliza en esta prueba")
+
+        override val placesApiService: PlacesApiService
+            get() = error("Google Places no se utiliza en esta prueba")
+
+        override val addressDao: AddressDao
+            get() = error("Las direcciones Room no se utilizan en esta prueba")
+
+        override val catalogRealtimeSync: CatalogRealtimeSync
+            get() = error("La sincronización Firebase no se utiliza en esta prueba")
 
         // =========================================
         // HU02 - REPOSITORIO DE PERFILES
