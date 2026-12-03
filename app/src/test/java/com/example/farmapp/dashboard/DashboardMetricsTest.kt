@@ -89,6 +89,35 @@ class DashboardMetricsTest {
     }
 
     @Test
+    fun deliveryFeeIsIncludedInValidOrderAndDashboardTotal() {
+        val delivery = FarmOrder(
+            id = "order-delivery-1",
+            userId = "user-1",
+            createdAtMillis = YearMonth.of(2026, 11).atDay(23)
+                .atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+            items = listOf(OrderLine(
+                sku = "FA-001", name = "Producto", unitPriceCents = 1200L, quantity = 1
+            )),
+            subtotalCents = 1200L,
+            deliveryFeeCents = 500L,
+            totalCents = 1700L,
+            deliveryMethod = "DELIVERY",
+            deliveryAddress = "Av. Larco 123, Miraflores",
+            paymentMethod = "CASH",
+            receiptType = "BOLETA"
+        )
+        assertEquals(true, delivery.isStructurallyValid())
+        val metrics = DashboardMetrics.orders(
+            listOf(delivery),
+            today = YearMonth.of(2026, 11),
+            zone = ZoneOffset.UTC
+        )
+        assertEquals(1, metrics.count)
+        assertEquals(1700L, metrics.totalCents)
+        assertEquals(false, delivery.copy(totalCents = 1200L).isStructurallyValid())
+    }
+
+    @Test
     fun emptyDashboardsHaveZeroValuesWithoutInventingData() {
         assertEquals(0, DashboardMetrics.inventory(emptyList()).totalProducts)
         assertEquals(0, DashboardMetrics.catalog(emptyList()).totalProducts)
