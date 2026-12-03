@@ -59,6 +59,26 @@ class CheckoutViewModel(
         viewModelScope.launch {
             addressDao.getDefaultAddress().collect { defaultAddress ->
                 if (defaultAddress != null) {
+                    // Antes se guardaban coordenadas ficticias de San Isidro
+                    // para cualquier dirección escrita manualmente. No se puede
+                    // cotizar ese registro como si fuera una ubicación auténtica.
+                    val legacyFallback = defaultAddress.alias == "Nueva Búsqueda" &&
+                        defaultAddress.latitude == -12.0970 &&
+                        defaultAddress.longitude == -77.0270
+                    if (legacyFallback) {
+                        logisticsGeneration++
+                        _uiState.update {
+                            it.copy(
+                                deliveryAddress = null,
+                                deliveryCost = null,
+                                deliveryQuoteId = null,
+                                etaMinutes = null,
+                                isCalculatingLogistics = false,
+                                logisticsError = "Selecciona nuevamente la dirección en el mapa o en Google Places."
+                            )
+                        }
+                        return@collect
+                    }
                     // Seteamos la dirección para la UI
                     val fullAddressStr = buildString {
                         append(defaultAddress.streetAddress)
