@@ -16,7 +16,8 @@ import kotlinx.coroutines.withContext
 data class DeliveryEstimate(
     val distanceKm: Double,
     val estimatedMinutes: Int,
-    val deliveryCost: Double
+    val deliveryCost: Double,
+    val quoteId: String? = null
 )
 
 interface LogisticsRepository {
