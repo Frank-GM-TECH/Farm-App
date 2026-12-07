@@ -7,7 +7,6 @@ import androidx.work.workDataOf
 import com.example.farmapp.FarmAppApplication
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
@@ -26,11 +25,8 @@ class InventoryAlertWorker(context: Context, params: WorkerParameters) :
             if (user.getIdToken(true).await().claims["admin"] != true) return Result.failure()
             val app = applicationContext as FarmAppApplication
             val snapshot = withTimeoutOrNull(30_000L) {
-                app.container.catalogRealtimeSync.verifiedSnapshot.first {
-                    it != null && it.userId == uid &&
-                        System.currentTimeMillis() - it.synchronizedAtMillis in 0..300_000L
-                }
-            } ?: return Result.retry()
+                app.container.catalogRealtimeSync.confirmServerSnapshot(uid)
+            } ?: return if (runAttemptCount >= 3) Result.failure() else Result.retry()
             if (auth.currentUser?.uid != uid) return Result.failure()
             val today = LocalDate.now()
             val products = snapshot.products.filter { it.active }
