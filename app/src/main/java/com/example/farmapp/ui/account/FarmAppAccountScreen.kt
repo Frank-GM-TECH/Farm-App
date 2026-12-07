@@ -44,7 +44,8 @@ fun FarmAppAccountScreen(
     onOpenBackgroundReport: () -> Unit,
     onOpenLegacyViews: () -> Unit,
     modifier: Modifier = Modifier,
-    onOpenDashboards: () -> Unit = {}
+    onOpenDashboards: () -> Unit = {},
+    onOpenRemoteGallery: (() -> Unit)? = null
 ) {
     var showTechnicalTools by rememberSaveable {
         mutableStateOf(false)
@@ -199,6 +200,17 @@ fun FarmAppAccountScreen(
                 icon = Icons.Filled.Inventory2,
                 onClick = onOpenDashboards
             )
+        }
+
+        if (onOpenRemoteGallery != null) {
+            item {
+                AccountMenuOption(
+                    title = "Catálogo externo — API REST",
+                    subtitle = "Productos de demostración obtenidos con Retrofit",
+                    icon = Icons.Filled.Inventory2,
+                    onClick = onOpenRemoteGallery
+                )
+            }
         }
 
         // Módulos previos conservados
