@@ -83,8 +83,8 @@ android {
             create("playStore") {
                 dimension = "environment"
                 applicationId = "com.frankgmtech.farmapp"
-                versionCode = 3
-                versionName = "0.3.0"
+                versionCode = 4
+                versionName = "0.3.1"
                 // Google Play exige API 36 para nuevas apps desde agosto de 2026.
                 // Se aplica solo a Play Store; normalDebug conserva targetSdk 35.
                 targetSdk = 36
