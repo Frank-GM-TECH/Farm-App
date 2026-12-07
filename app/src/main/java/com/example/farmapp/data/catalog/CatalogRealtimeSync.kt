@@ -1,6 +1,8 @@
 package com.example.farmapp.data.catalog
 
 import android.util.Log
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
@@ -111,7 +113,8 @@ class CatalogRealtimeSync(
                             priceCents = price,
                             stock = stockLong.toInt(),
                             imageUrl = doc.getString("imageUrl"),
-                            active = true
+                            active = true,
+                            expirationDate = normalizeExpirationDate(doc.get("expirationDate"))
                         )
                     }
                     require(products.map { it.sku }.distinct().size == products.size)
@@ -140,5 +143,15 @@ class CatalogRealtimeSync(
                     }
                 }
             }
+    }
+}
+
+/** Optional metadata must not invalidate an otherwise valid catalog snapshot. */
+internal fun normalizeExpirationDate(value: Any?): String? {
+    if (value !is String || !Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}").matches(value)) return null
+    return try {
+        LocalDate.parse(value).toString()
+    } catch (_: DateTimeParseException) {
+        null
     }
 }
