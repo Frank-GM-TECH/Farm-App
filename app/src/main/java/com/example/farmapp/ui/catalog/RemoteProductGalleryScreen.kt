@@ -102,6 +102,19 @@ fun RemoteProductGalleryScreen(
         when (uiState.phase) {
             RemoteProductsPhase.SUCCESS -> {
                 Column(Modifier.fillMaxSize().padding(innerPadding)) {
+                    Card(Modifier.fillMaxWidth().padding(12.dp)) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Catálogo externo · DummyJSON", style = MaterialTheme.typography.titleMedium)
+                            Text("API REST vía Retrofit · GET /products/category/skin-care",
+                                style = MaterialTheme.typography.bodySmall)
+                            Text("Datos de demostración: no forman parte del inventario ni están a la venta.",
+                                style = MaterialTheme.typography.bodySmall)
+                            Text("Productos recibidos: ${uiState.products.size}")
+                            Button(onClick = onRetry, modifier = Modifier.testTag("gallery_refresh")) {
+                                Text("Actualizar desde API")
+                            }
+                        }
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
