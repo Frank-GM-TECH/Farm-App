@@ -7,6 +7,8 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.Source
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -70,6 +72,49 @@ class CatalogRealtimeSync(
         scope.cancel()
     }
 
+    /** Request a server confirmation without restarting the realtime listener.
+     * The listener remains the sole writer of the Room catalog.
+     */
+    suspend fun confirmServerSnapshot(uid: String): VerifiedCatalogSnapshot? {
+        if (auth.currentUser?.uid != uid) return null
+        val snapshot = firestore.collection("products")
+            .whereEqualTo("active", true)
+            .get(Source.SERVER).await()
+        if (snapshot.metadata.isFromCache || snapshot.metadata.hasPendingWrites()) return null
+        val products = parseProducts(snapshot.documents)
+        if (auth.currentUser?.uid != uid) return null
+        return VerifiedCatalogSnapshot(uid, products, System.currentTimeMillis())
+    }
+
+    private fun parseProducts(documents: List<com.google.firebase.firestore.DocumentSnapshot>): List<CatalogProductEntity> {
+        val products = documents.map { doc ->
+            val sku = doc.getString("sku") ?: error("SKU ausente")
+            val name = doc.getString("name") ?: error("Nombre ausente")
+            val category = doc.getString("category") ?: error("Categoría ausente")
+            val price = doc.getLong("priceCents") ?: error("Precio ausente")
+            val stockLong = doc.getLong("stock") ?: error("Stock ausente")
+            require(doc.id == sku && sku.isNotBlank() && name.isNotBlank() && category.isNotBlank())
+            require(price >= 0 && stockLong in 0..Int.MAX_VALUE.toLong())
+            require(doc.getBoolean("active") == true)
+            CatalogProductEntity(
+                sku = sku,
+                barcode = doc.getString("barcode"),
+                name = name,
+                description = doc.getString("description") ?: "",
+                category = category,
+                priceCents = price,
+                stock = stockLong.toInt(),
+                imageUrl = doc.getString("imageUrl"),
+                active = true,
+                expirationDate = normalizeExpirationDate(doc.get("expirationDate"))
+            )
+        }
+        require(products.map { it.sku }.distinct().size == products.size)
+        val barcodes = products.mapNotNull { it.barcode?.takeIf(String::isNotBlank) }
+        require(barcodes.distinct().size == barcodes.size)
+        return products
+    }
+
     private fun listenFor(uid: String?) {
         if (uid == listenerUserId && registration != null) return
         registration?.remove()
@@ -95,32 +140,7 @@ class CatalogRealtimeSync(
                 if (snapshot == null || snapshot.metadata.isFromCache) return@addSnapshotListener
 
                 val parsed = try {
-                    val products = snapshot.documents.map { doc ->
-                        val sku = doc.getString("sku") ?: error("SKU ausente")
-                        val name = doc.getString("name") ?: error("Nombre ausente")
-                        val category = doc.getString("category") ?: error("Categoría ausente")
-                        val price = doc.getLong("priceCents") ?: error("Precio ausente")
-                        val stockLong = doc.getLong("stock") ?: error("Stock ausente")
-                        require(doc.id == sku && sku.isNotBlank() && name.isNotBlank() && category.isNotBlank())
-                        require(price >= 0 && stockLong in 0..Int.MAX_VALUE.toLong())
-                        require(doc.getBoolean("active") == true)
-                        CatalogProductEntity(
-                            sku = sku,
-                            barcode = doc.getString("barcode"),
-                            name = name,
-                            description = doc.getString("description") ?: "",
-                            category = category,
-                            priceCents = price,
-                            stock = stockLong.toInt(),
-                            imageUrl = doc.getString("imageUrl"),
-                            active = true,
-                            expirationDate = normalizeExpirationDate(doc.get("expirationDate"))
-                        )
-                    }
-                    require(products.map { it.sku }.distinct().size == products.size)
-                    val barcodes = products.mapNotNull { it.barcode?.takeIf(String::isNotBlank) }
-                    require(barcodes.distinct().size == barcodes.size)
-                    products
+                    parseProducts(snapshot.documents)
                 } catch (e: Exception) {
                     Log.e("FarmAppCatalogSync", "Instantánea inválida; no se modifica Room", e)
                     return@addSnapshotListener
