@@ -10,7 +10,7 @@ import com.example.farmapp.data.address.AddressEntity
 
 @Database(
     entities = [CatalogProductEntity::class, AddressEntity::class],
-    version = 3, // Aumentamos la versión por la nueva tabla
+    version = 4, // HU06: vencimiento opcional
     exportSchema = false
 )
 abstract class CatalogDatabase : RoomDatabase() {
@@ -19,6 +19,12 @@ abstract class CatalogDatabase : RoomDatabase() {
     abstract fun addressDao(): AddressDao // Acceso a la libreta de direcciones
 
     companion object {
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE catalog_products ADD COLUMN expirationDate TEXT")
+            }
+        }
+
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(
                 db: SupportSQLiteDatabase
