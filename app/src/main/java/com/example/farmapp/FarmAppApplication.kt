@@ -5,6 +5,7 @@ import android.app.Application
 import android.os.Build
 import android.util.Log
 
+import com.example.farmapp.data.background.InventoryAlertSession
 import com.example.farmapp.data.AppContainer
 import com.example.farmapp.data.DefaultAppContainer
 
@@ -24,6 +25,8 @@ class FarmAppApplication : Application() {
 
     lateinit var container: AppContainer
         private set
+
+    private lateinit var inventoryAlertSession: InventoryAlertSession
 
     override fun onCreate() {
         super.onCreate()
@@ -68,6 +71,10 @@ class FarmAppApplication : Application() {
         // 6. Iniciar la sincronización del catálogo.
         (container as DefaultAppContainer)
             .catalogRealtimeSync.start()
+
+        // HU06: monitor only authorized sessions, independent of Compose.
+        inventoryAlertSession = InventoryAlertSession(this)
+        inventoryAlertSession.start()
 
         Log.i("FarmAppApplication", "Aplicación inicializada correctamente")
     }
