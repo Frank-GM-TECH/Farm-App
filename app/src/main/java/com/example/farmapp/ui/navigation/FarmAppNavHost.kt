@@ -464,6 +464,12 @@ fun FarmAppNavHost(
                             )
                         },
 
+                        onOpenRemoteGallery = {
+                            navController.navigate(FarmAppDestinations.REMOTE_GALLERY) {
+                                launchSingleTop = true
+                            }
+                        },
+
                         onOpenSqlLab = {
                             navController.navigate(
                                 FarmAppDestinations.SQL_LAB
