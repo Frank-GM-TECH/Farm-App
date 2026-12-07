@@ -42,6 +42,9 @@ data class CatalogProductEntity(
     val imageUrl: String? = null,
 
 // Estado de publicación en Firebase.
-    val active: Boolean = true
+    val active: Boolean = true,
+
+    // HU06: fecha ISO del lote registrado; null si se desconoce.
+    val expirationDate: String? = null
 
 )
