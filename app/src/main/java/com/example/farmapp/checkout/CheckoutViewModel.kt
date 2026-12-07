@@ -1,6 +1,7 @@
 package com.example.farmapp.checkout
 
 import androidx.lifecycle.ViewModel
+import com.example.farmapp.BuildConfig
 import com.example.farmapp.ui.checkout.OrderDeliveryMethod
 import com.example.farmapp.ui.checkout.OrderDetailUiState
 import com.example.farmapp.ui.checkout.PickupRecipient
@@ -102,6 +103,14 @@ class CheckoutViewModel(
     // =====================================
     
     fun calculateLogistics(lat: Double, lng: Double) {
+        if (!BuildConfig.ENABLE_DELIVERY_QUOTE) {
+            logisticsGeneration++
+            _uiState.update {
+                it.copy(isCalculatingLogistics = false, deliveryCost = null,
+                    deliveryQuoteId = null, etaMinutes = null, logisticsError = null)
+            }
+            return
+        }
         // Solo la respuesta más reciente puede actualizar el checkout.
         val currentGeneration = ++logisticsGeneration
         _uiState.update {
@@ -439,7 +448,7 @@ class CheckoutViewModel(
             return
         }
 
-        if (deliveryMethod == OrderDeliveryMethod.DELIVERY &&
+        if (BuildConfig.ENABLE_DELIVERY_QUOTE && deliveryMethod == OrderDeliveryMethod.DELIVERY &&
             (state.deliveryQuoteId.isNullOrBlank() ||
                 state.deliveryCost == null ||
                 state.isCalculatingLogistics)) {
@@ -461,7 +470,7 @@ class CheckoutViewModel(
             receiptType = receiptType,
             couponCode = state.couponCode,
             deliveryAddress = deliveryAddress,
-            deliveryQuoteId = if (deliveryMethod == OrderDeliveryMethod.DELIVERY) {
+            deliveryQuoteId = if (BuildConfig.ENABLE_DELIVERY_QUOTE && deliveryMethod == OrderDeliveryMethod.DELIVERY) {
                 state.deliveryQuoteId
             } else null,
             pickupStoreId = pickupStoreId,
