@@ -260,7 +260,8 @@ class DefaultAppContainer(
         )
             .addMigrations(
                 CatalogDatabase.MIGRATION_1_2,
-                CatalogDatabase.MIGRATION_2_3 // Agregamos la migración para las direcciones
+                CatalogDatabase.MIGRATION_2_3,
+                CatalogDatabase.MIGRATION_3_4
             )
             .build()
     }
