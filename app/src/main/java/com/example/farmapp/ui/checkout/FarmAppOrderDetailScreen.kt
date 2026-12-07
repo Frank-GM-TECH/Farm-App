@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.farmapp.BuildConfig
 import com.example.farmapp.cart.CartUiState
 import java.util.Locale
 
@@ -161,7 +162,7 @@ fun FarmAppOrderDetailScreen(
     val hasUnavailableItems =
         unavailableItems.isNotEmpty()
 
-    val hasValidDeliveryQuote = orderUiState.deliveryMethod != OrderDeliveryMethod.DELIVERY ||
+    val hasValidDeliveryQuote = !BuildConfig.ENABLE_DELIVERY_QUOTE || orderUiState.deliveryMethod != OrderDeliveryMethod.DELIVERY ||
         (orderUiState.deliveryQuoteId != null &&
             orderUiState.deliveryCost != null &&
             !orderUiState.isCalculatingLogistics &&
@@ -228,7 +229,10 @@ fun FarmAppOrderDetailScreen(
                     }
 
                     if (orderUiState.deliveryMethod == OrderDeliveryMethod.DELIVERY) {
-                        if (orderUiState.deliveryCost != null) {
+                        if (!BuildConfig.ENABLE_DELIVERY_QUOTE) {
+                            Text("Costo de envío no disponible · pedido de demostración sin cargo de envío",
+                                style = MaterialTheme.typography.bodySmall)
+                        } else if (orderUiState.deliveryCost != null) {
                             AmountRow(
                                 label = "Costo de envío (Delivery)",
                                 amount = deliveryCostCents
@@ -248,7 +252,8 @@ fun FarmAppOrderDetailScreen(
                     HorizontalDivider()
 
                     AmountRow(
-                        label = "Total a Pagar",
+                        label = if (!BuildConfig.ENABLE_DELIVERY_QUOTE && orderUiState.deliveryMethod == OrderDeliveryMethod.DELIVERY)
+                            "Total de productos (sin envío)" else "Total a Pagar",
                         amount = total,
                         emphasized = true
                     )
