@@ -40,7 +40,7 @@ fun InventoryReportRoute(
     viewModel: InventoryReportViewModel = viewModel(factory = InventoryReportViewModel.Factory)
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    InventoryReportScreen(uiState, onBack, viewModel::start, viewModel::cancel)
+    InventoryReportScreen(uiState, onBack, viewModel::start, viewModel::cancel, showAlerts = true)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -49,7 +49,8 @@ fun InventoryReportScreen(
     state: ReportWorkUiState,
     onBack: () -> Unit,
     onStart: () -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    showAlerts: Boolean = false
 ) {
     val running = state.phase in setOf(ReportPhase.QUEUED, ReportPhase.PREPARING, ReportPhase.SAVING)
     val statusId = when(state.phase) {
@@ -73,6 +74,7 @@ fun InventoryReportScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            if (showAlerts) item { InventoryAlertPanel() }
             item { Text(stringResource(R.string.work_disclaimer), style = MaterialTheme.typography.bodyMedium) }
             item {
                 Card(modifier = Modifier.fillMaxWidth()) {
