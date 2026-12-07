@@ -42,6 +42,8 @@ android {
             // MAPS_API_KEY localmente antes de utilizar Google Maps/Places.
             buildConfigField("String", "MAPS_API_KEY", mapsApiKeyLiteral)
             manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
+            // Prueba interna: cotización de envío suspendida hasta desplegar quoteDelivery.
+            buildConfigField("boolean", "ENABLE_DELIVERY_QUOTE", "false")
         }
 
         buildTypes {
