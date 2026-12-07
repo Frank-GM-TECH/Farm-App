@@ -10,6 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
+import java.security.MessageDigest
 
 /** Reviews the verified catalog, never the educational Room seed. */
 class InventoryAlertWorker(context: Context, params: WorkerParameters) :
@@ -34,13 +35,39 @@ class InventoryAlertWorker(context: Context, params: WorkerParameters) :
             val dates = products.map {
                 InventoryAlertEvaluator.expiration(it.expirationDate?.let(LocalDate::parse), today)
             }
+            val review = InventoryReview(
+                reviewedAt = snapshot.synchronizedAtMillis,
+                lowStock = stocks.count { it == InventoryAlertEvaluator.Stock.LOW },
+                outOfStock = stocks.count { it == InventoryAlertEvaluator.Stock.OUT_OF_STOCK },
+                upcoming = dates.count { it == InventoryAlertEvaluator.Expiration.UPCOMING },
+                expired = dates.count { it == InventoryAlertEvaluator.Expiration.EXPIRED },
+                unknown = dates.count { it == InventoryAlertEvaluator.Expiration.UNKNOWN }
+            )
+            // Include the identity and category of each alert, not just the totals.
+            val entries = products.indices.flatMap { i ->
+                val product = products[i]
+                val stock = stocks[i]
+                val date = dates[i]
+                buildList {
+                    if (stock != InventoryAlertEvaluator.Stock.NORMAL)
+                        add("stock:${product.sku.length}:${product.sku}:$stock")
+                    if (date == InventoryAlertEvaluator.Expiration.UPCOMING ||
+                        date == InventoryAlertEvaluator.Expiration.EXPIRED)
+                        add("date:${product.sku.length}:${product.sku}:$date:${product.expirationDate}")
+                }
+            }.sorted()
+            val fingerprint = MessageDigest.getInstance("SHA-256")
+                .digest(entries.joinToString("\n").toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            if (auth.currentUser?.uid != uid) return Result.failure()
+            InventoryAlertNotifier(applicationContext).record(uid, review, fingerprint)
             Result.success(workDataOf(
-                "reviewedAt" to System.currentTimeMillis(),
-                "lowStock" to stocks.count { it == InventoryAlertEvaluator.Stock.LOW },
-                "outOfStock" to stocks.count { it == InventoryAlertEvaluator.Stock.OUT_OF_STOCK },
-                "upcoming" to dates.count { it == InventoryAlertEvaluator.Expiration.UPCOMING },
-                "expired" to dates.count { it == InventoryAlertEvaluator.Expiration.EXPIRED },
-                "unknown" to dates.count { it == InventoryAlertEvaluator.Expiration.UNKNOWN }
+                "reviewedAt" to review.reviewedAt,
+                "lowStock" to review.lowStock,
+                "outOfStock" to review.outOfStock,
+                "upcoming" to review.upcoming,
+                "expired" to review.expired,
+                "unknown" to review.unknown
             ))
         } catch (e: CancellationException) {
             throw e
