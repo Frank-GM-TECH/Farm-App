@@ -83,8 +83,8 @@ android {
             create("playStore") {
                 dimension = "environment"
                 applicationId = "com.frankgmtech.farmapp"
-                versionCode = 4
-                versionName = "0.3.1"
+                versionCode = 5
+                versionName = "0.4.0"
                 // El backend quoteDelivery ya está desplegado en el proyecto real.
                 buildConfigField("boolean", "ENABLE_DELIVERY_QUOTE", "true")
                 // Google Play exige API 36 para nuevas apps desde agosto de 2026.
