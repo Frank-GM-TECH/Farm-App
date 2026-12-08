@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -26,6 +27,13 @@ interface AddressDao {
     /** Inserta o reemplaza una dirección. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAddress(address: AddressEntity)
+
+    /** Cambia la dirección preferida de forma atómica, sin estados intermedios. */
+    @Transaction
+    suspend fun saveDefaultAddress(address: AddressEntity) {
+        clearOtherDefaults(address.id)
+        insertAddress(address.copy(isDefault = true))
+    }
 
     /** Actualiza una dirección existente (ej: modificar las referencias). */
     @Update
