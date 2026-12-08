@@ -42,7 +42,7 @@ android {
             // MAPS_API_KEY localmente antes de utilizar Google Maps/Places.
             buildConfigField("String", "MAPS_API_KEY", mapsApiKeyLiteral)
             manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
-            // Prueba interna: cotización de envío suspendida hasta desplegar quoteDelivery.
+            // Cotización desactivada por defecto; solo se habilita en el flavor Play Store.
             buildConfigField("boolean", "ENABLE_DELIVERY_QUOTE", "false")
         }
 
@@ -85,6 +85,8 @@ android {
                 applicationId = "com.frankgmtech.farmapp"
                 versionCode = 4
                 versionName = "0.3.1"
+                // El backend quoteDelivery ya está desplegado en el proyecto real.
+                buildConfigField("boolean", "ENABLE_DELIVERY_QUOTE", "true")
                 // Google Play exige API 36 para nuevas apps desde agosto de 2026.
                 // Se aplica solo a Play Store; normalDebug conserva targetSdk 35.
                 targetSdk = 36
