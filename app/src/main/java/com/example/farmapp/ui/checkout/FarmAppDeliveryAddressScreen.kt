@@ -24,9 +24,16 @@ import com.example.farmapp.BuildConfig
 import com.example.farmapp.data.address.AddressDao
 import com.example.farmapp.data.address.AddressEntity
 import com.example.farmapp.data.network.PlacesApiService
-import com.example.farmapp.data.network.PlacesAutocompleteRequest
-import com.example.farmapp.data.network.Suggestion
-import retrofit2.HttpException
+import androidx.compose.ui.platform.LocalContext
+import com.google.android.libraries.places.api.Places
+import com.google.android.libraries.places.api.model.AutocompletePrediction
+import com.google.android.libraries.places.api.model.AutocompleteSessionToken
+import com.google.android.libraries.places.api.model.Place
+import com.google.android.libraries.places.api.net.FindAutocompletePredictionsRequest
+import com.google.android.libraries.places.api.net.FetchPlaceRequest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.tasks.await
+import com.google.android.gms.common.api.ApiException
 
 data class MockLocation(
     val alias: String,
@@ -65,12 +72,21 @@ fun FarmAppDeliveryAddressScreen(
         mutableStateOf(mapSelectedLongitude)
     }
     var locationError by remember { mutableStateOf(false) }
-    var predictions by remember { mutableStateOf<List<Suggestion>>(emptyList()) }
+    var predictions by remember { mutableStateOf<List<AutocompletePrediction>>(emptyList()) }
+    var searchError by remember { mutableStateOf<String?>(null) }
+    var sessionToken by remember { mutableStateOf(AutocompleteSessionToken.newInstance()) }
+    val context = LocalContext.current.applicationContext
+    val placesClient = remember(context) {
+        runCatching {
+            if (!Places.isInitialized()) Places.initializeWithNewPlacesApiEnabled(context, BuildConfig.MAPS_API_KEY)
+            Places.createClient(context)
+        }.getOrNull()
+    }
     var isFetchingPlace by remember { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
 
-    // Efecto para buscar predicciones a la nueva API REST directamente
+    // Autocompletado mediante Places SDK (New), compatible con la clave Android.
     LaunchedEffect(searchQuery, selectedLatitude, selectedLongitude) {
         // Ya se seleccionó una dirección verificada por mapa o Place Details.
         // No volver a abrir las sugerencias por el mismo texto.
@@ -84,18 +100,21 @@ fun FarmAppDeliveryAddressScreen(
         }
         delay(300) // Debounce
         try {
-            val request = PlacesAutocompleteRequest(input = searchQuery)
-            Log.d("FarmAppPlaces", "Consultando API REST con input: $searchQuery")
-            
-            val response = placesApi.getAutocomplete(request, BuildConfig.MAPS_API_KEY)
-            predictions = response.suggestions?.take(7) ?: emptyList()
-            Log.d("FarmAppPlaces", "Google Places devolvió ${predictions.size} resultados para '$searchQuery'")
-        } catch (e: HttpException) {
-            Log.e("FarmAppPlaces", "HTTP Error ${e.code()}: ${e.response()?.errorBody()?.string()}", e)
-            predictions = emptyList()
+            searchError = null
+            val client = placesClient ?: error("Places SDK no inicializado")
+            val request = FindAutocompletePredictionsRequest.builder()
+                .setQuery(searchQuery.trim())
+                .setCountries("PE")
+                .setSessionToken(sessionToken)
+                .build()
+            predictions = client.findAutocompletePredictions(request).await().autocompletePredictions.take(7)
+            Log.d("FarmAppPlaces", "Predicciones recibidas: ${predictions.size}")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Log.e("FarmAppPlaces", "Error REST Places API general: ${e.message}", e)
+            Log.w("FarmAppPlaces", "Error de autocompletado: ${(e as? ApiException)?.statusCode ?: e.javaClass.simpleName}")
             predictions = emptyList()
+            searchError = "No se pudieron consultar las direcciones. Intenta de nuevo o usa el mapa."
         }
     }
 
@@ -131,7 +150,10 @@ fun FarmAppDeliveryAddressScreen(
                     selectedLatitude = null
                     selectedLongitude = null
                     locationError = false
+                    searchError = null
+                    predictions = emptyList()
                 },
+                enabled = !isFetchingPlace,
                 placeholder = { Text("A dónde") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = { 
@@ -146,16 +168,16 @@ fun FarmAppDeliveryAddressScreen(
                 modifier = Modifier.fillMaxWidth()
             )
             
-            // Sugerencias de Autocompletado de Google API REST
+            searchError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            // Sugerencias de Autocompletado de Google Places
             if (predictions.isNotEmpty()) {
                 Card(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 250.dp),
                     elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
                 ) {
                     LazyColumn {
-                        items(predictions) { suggestion ->
-                            val prediction = suggestion.placePrediction
-                            val text = prediction?.text?.text ?: return@items
+                        items(predictions) { prediction ->
+                            val text = prediction.getFullText(null).toString()
                             
                             ListItem(
                                 headlineContent = { Text(text) },
@@ -165,7 +187,9 @@ fun FarmAppDeliveryAddressScreen(
                                     scope.launch {
                                         try {
                                             val placeId = prediction.placeId
-                                            val details = placesApi.getPlaceDetails(placeId, BuildConfig.MAPS_API_KEY)
+                                            val request = FetchPlaceRequest.builder(placeId, listOf(Place.Field.FORMATTED_ADDRESS, Place.Field.LOCATION))
+                                                .setSessionToken(sessionToken).build()
+                                            val details = (placesClient ?: error("Places SDK no inicializado")).fetchPlace(request).await().place
                                             val latLng = details.location
                                             
                                             if (latLng != null) {
@@ -178,9 +202,13 @@ fun FarmAppDeliveryAddressScreen(
                                             } else {
                                                 locationError = true
                                             }
+                                        } catch (e: CancellationException) {
+                                            throw e
                                         } catch (e: Exception) {
-                                            Log.e("FarmAppPlaces", "Error de geocodificación REST", e)
+                                            Log.w("FarmAppPlaces", "Error de detalle: ${(e as? ApiException)?.statusCode ?: e.javaClass.simpleName}")
+                                            locationError = true
                                         } finally {
+                                            sessionToken = AutocompleteSessionToken.newInstance()
                                             isFetchingPlace = false
                                         }
                                     }
