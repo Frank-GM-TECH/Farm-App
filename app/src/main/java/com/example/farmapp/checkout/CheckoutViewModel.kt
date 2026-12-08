@@ -53,51 +53,46 @@ class CheckoutViewModel(
 
     private var pendingRequest: CreateOrderRequest? = null
     private var logisticsGeneration = 0L
+    private var savedDefaultAddress: AddressEntity? = null
 
     init {
-        // Cargar dirección por defecto y calcular logística inicial
-        // Usamos collect para ESCUCHAR CONTINUAMENTE los cambios en Room
         viewModelScope.launch {
             addressDao.getDefaultAddress().collect { defaultAddress ->
-                if (defaultAddress != null) {
-                    // Antes se guardaban coordenadas ficticias de San Isidro
-                    // para cualquier dirección escrita manualmente. No se puede
-                    // cotizar ese registro como si fuera una ubicación auténtica.
-                    val legacyFallback = defaultAddress.alias == "Nueva Búsqueda" &&
-                        defaultAddress.latitude == -12.0970 &&
-                        defaultAddress.longitude == -77.0270
-                    if (legacyFallback) {
-                        logisticsGeneration++
-                        _uiState.update {
-                            it.copy(
-                                deliveryAddress = null,
-                                deliveryCost = null,
-                                deliveryQuoteId = null,
-                                etaMinutes = null,
-                                isCalculatingLogistics = false,
-                                logisticsError = "Selecciona nuevamente la dirección en el mapa o en Google Places."
-                            )
-                        }
-                        return@collect
-                    }
-                    // Seteamos la dirección para la UI
-                    val fullAddressStr = buildString {
-                        append(defaultAddress.streetAddress)
-                        if (!defaultAddress.referenceNotes.isNullOrBlank()) {
-                            append(" - Ref.: ${defaultAddress.referenceNotes}")
-                        }
-                    }
-                    setDeliveryAddress(fullAddressStr)
-                    
-                    // Solo calculamos si el método de entrega es DELIVERY
-                    if (_uiState.value.deliveryMethod == OrderDeliveryMethod.DELIVERY) {
-                        calculateLogistics(defaultAddress.latitude, defaultAddress.longitude)
-                    }
+                savedDefaultAddress = defaultAddress
+                // Una actualización de Room no debe cambiar un pedido de recojo.
+                if (_uiState.value.deliveryMethod != OrderDeliveryMethod.PICKUP) {
+                    applyDefaultAddress(defaultAddress)
                 }
             }
         }
     }
-    
+
+    private fun applyDefaultAddress(address: AddressEntity?) {
+        if (_uiState.value.deliveryMethod == OrderDeliveryMethod.PICKUP) return
+        val legacyFallback = address != null && address.alias == "Nueva Búsqueda" &&
+            address.latitude == -12.0970 && address.longitude == -77.0270
+        if (address == null || legacyFallback || address.streetAddress.isBlank() ||
+            !address.latitude.isFinite() || !address.longitude.isFinite() ||
+            address.latitude !in -90.0..90.0 || address.longitude !in -180.0..180.0) {
+            logisticsGeneration++
+            _uiState.update {
+                it.copy(
+                    deliveryAddress = null, deliveryCost = null, deliveryQuoteId = null,
+                    etaMinutes = null, isCalculatingLogistics = false,
+                    logisticsError = if (address != null)
+                        "Selecciona nuevamente la dirección en el mapa o en Google Places." else null
+                )
+            }
+            return
+        }
+        val fullAddress = buildString {
+            append(address.streetAddress)
+            if (!address.referenceNotes.isNullOrBlank()) append(" - Ref.: ${address.referenceNotes}")
+        }
+        setDeliveryAddress(fullAddress)
+        calculateLogistics(address.latitude, address.longitude)
+    }
+
     // =====================================
     // CÁLCULO INTELIGENTE (GOOGLE MAPS)
     // =====================================
@@ -155,6 +150,7 @@ class CheckoutViewModel(
     fun selectDeliveryMethod(
         method: OrderDeliveryMethod
     ) {
+        val previousMethod = _uiState.value.deliveryMethod
         if (method == OrderDeliveryMethod.PICKUP) logisticsGeneration++
         _uiState.update { current ->
 
@@ -182,6 +178,9 @@ class CheckoutViewModel(
                 }
             }
         }
+        if (method == OrderDeliveryMethod.DELIVERY && previousMethod != OrderDeliveryMethod.DELIVERY) {
+            applyDefaultAddress(savedDefaultAddress)
+        }
     }
 
     // =====================================
@@ -189,12 +188,14 @@ class CheckoutViewModel(
     // =====================================
 
     fun setDeliveryAddress(address: String) {
+        logisticsGeneration++
         _uiState.update {
             it.copy(
                 deliveryMethod = OrderDeliveryMethod.DELIVERY,
                 deliveryAddress =
                     address.trim().takeIf(String::isNotBlank),
                 pickupStore = null,
+                isCalculatingLogistics = false,
                 deliveryCost = null,
                 deliveryQuoteId = null,
                 etaMinutes = null,
