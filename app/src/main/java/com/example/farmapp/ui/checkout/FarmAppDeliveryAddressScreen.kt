@@ -62,15 +62,11 @@ fun FarmAppDeliveryAddressScreen(
     modifier: Modifier = Modifier
 ) {
     var reference by rememberSaveable { mutableStateOf("") }
-    var searchQuery by rememberSaveable(mapSelectedAddress) { mutableStateOf(mapSelectedAddress ?: "") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     // Las coordenadas solo son válidas si vienen del mapa o de Place Details.
     // Una dirección tecleada libremente nunca recibe coordenadas inventadas.
-    var selectedLatitude by rememberSaveable(mapSelectedAddress, mapSelectedLatitude, mapSelectedLongitude) {
-        mutableStateOf(mapSelectedLatitude)
-    }
-    var selectedLongitude by rememberSaveable(mapSelectedAddress, mapSelectedLatitude, mapSelectedLongitude) {
-        mutableStateOf(mapSelectedLongitude)
-    }
+    var selectedLatitude by rememberSaveable { mutableStateOf<Double?>(null) }
+    var selectedLongitude by rememberSaveable { mutableStateOf<Double?>(null) }
     var locationError by remember { mutableStateOf(false) }
     var predictions by remember { mutableStateOf<List<AutocompletePrediction>>(emptyList()) }
     var searchError by remember { mutableStateOf<String?>(null) }
@@ -85,6 +81,23 @@ fun FarmAppDeliveryAddressScreen(
     var isFetchingPlace by remember { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
+    var lastAppliedMapSelection by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(mapSelectedAddress, mapSelectedLatitude, mapSelectedLongitude) {
+        val address = mapSelectedAddress ?: return@LaunchedEffect
+        val lat = mapSelectedLatitude ?: return@LaunchedEffect
+        val lng = mapSelectedLongitude ?: return@LaunchedEffect
+        if (!lat.isFinite() || !lng.isFinite() || lat !in -90.0..90.0 || lng !in -180.0..180.0) return@LaunchedEffect
+        val selection = "$address|$lat|$lng"
+        if (lastAppliedMapSelection != selection) {
+            searchQuery = address
+            selectedLatitude = lat
+            selectedLongitude = lng
+            predictions = emptyList()
+            locationError = false
+            searchError = null
+            lastAppliedMapSelection = selection
+        }
+    }
 
     // Autocompletado mediante Places SDK (New), compatible con la clave Android.
     LaunchedEffect(searchQuery, selectedLatitude, selectedLongitude) {
@@ -157,7 +170,7 @@ fun FarmAppDeliveryAddressScreen(
                 placeholder = { Text("A dónde") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = { 
-                    IconButton(onClick = onOpenMapPicker) {
+                    IconButton(onClick = { lastAppliedMapSelection = null; onOpenMapPicker() }, enabled = !isFetchingPlace) {
                         Icon(Icons.Default.Map, contentDescription = "Abrir Mapa", tint = MaterialTheme.colorScheme.primary)
                     }
                 },
@@ -279,6 +292,7 @@ fun FarmAppDeliveryAddressScreen(
                 )
             }
             Button(
+                enabled = !isFetchingPlace,
                 onClick = {
                     val lat = selectedLatitude
                     val lng = selectedLongitude
