@@ -81,6 +81,27 @@ fun FarmAppDeliveryAddressScreen(
     var isFetchingPlace by remember { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
+    var isSaving by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
+    val savedAddresses by remember(addressDao) { addressDao.getAllAddresses() }.collectAsState(initial = emptyList())
+    fun saveAddress(address: AddressEntity) {
+        if (isSaving) return
+        isSaving = true
+        saveError = null
+        scope.launch {
+            try {
+                addressDao.saveDefaultAddress(address)
+                onBack()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                saveError = "No se pudo guardar la dirección. Intenta nuevamente."
+                Log.w("FarmAppPlaces", "Error al guardar dirección: ${e.javaClass.simpleName}")
+            } finally {
+                isSaving = false
+            }
+        }
+    }
     var lastAppliedMapSelection by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(mapSelectedAddress, mapSelectedLatitude, mapSelectedLongitude) {
         val address = mapSelectedAddress ?: return@LaunchedEffect
@@ -137,7 +158,7 @@ fun FarmAppDeliveryAddressScreen(
             TopAppBar(
                 title = { Text("Mis Direcciones") },
                 navigationIcon = {
-                    TextButton(onClick = onBack) { Text("Volver") }
+                    TextButton(onClick = onBack, enabled = !isSaving) { Text("Volver") }
                 }
             )
         }
@@ -166,11 +187,11 @@ fun FarmAppDeliveryAddressScreen(
                     searchError = null
                     predictions = emptyList()
                 },
-                enabled = !isFetchingPlace,
+                enabled = !isFetchingPlace && !isSaving,
                 placeholder = { Text("A dónde") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = { 
-                    IconButton(onClick = { lastAppliedMapSelection = null; onOpenMapPicker() }, enabled = !isFetchingPlace) {
+                    IconButton(onClick = { lastAppliedMapSelection = null; onOpenMapPicker() }, enabled = !isFetchingPlace && !isSaving) {
                         Icon(Icons.Default.Map, contentDescription = "Abrir Mapa", tint = MaterialTheme.colorScheme.primary)
                     }
                 },
@@ -195,7 +216,7 @@ fun FarmAppDeliveryAddressScreen(
                             ListItem(
                                 headlineContent = { Text(text) },
                                 modifier = Modifier.clickable {
-                                    if (isFetchingPlace) return@clickable
+                                    if (isFetchingPlace || isSaving) return@clickable
                                     isFetchingPlace = true
                                     scope.launch {
                                         try {
@@ -239,44 +260,25 @@ fun FarmAppDeliveryAddressScreen(
                 modifier = Modifier.padding(top = 8.dp)
             )
 
-            // Lista de Direcciones Guardadas
+            // Mostrar las direcciones persistidas, no ejemplos ficticios.
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f) // Ocupa todo el espacio restante disponible en medio
+                modifier = Modifier.weight(1f)
             ) {
-                items(MOCK_LOCATIONS) { mockLocation ->
+                if (savedAddresses.isEmpty()) {
+                    item { Text("Aún no tienes direcciones guardadas.") }
+                }
+                items(savedAddresses, key = { it.id }) { address ->
                     Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                scope.launch {
-                                    val newAddress = AddressEntity(
-                                        alias = mockLocation.alias,
-                                        streetAddress = mockLocation.street,
-                                        referenceNotes = reference.takeIf { it.isNotBlank() },
-                                        latitude = mockLocation.lat,
-                                        longitude = mockLocation.lng,
-                                        isDefault = true
-                                    )
-                                    addressDao.clearOtherDefaults(-1)
-                                    addressDao.insertAddress(newAddress)
-                                    onBack()
-                                }
-                            }
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .padding(16.dp)
-                                .fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(imageVector = mockLocation.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Column {
-                                Text(text = mockLocation.alias, style = MaterialTheme.typography.titleMedium)
-                                Text(text = mockLocation.street, style = MaterialTheme.typography.bodyMedium)
-                            }
+                        modifier = Modifier.fillMaxWidth().clickable(enabled = !isSaving && !isFetchingPlace) {
+                            saveAddress(address)
                         }
+                    ) {
+                        ListItem(
+                            headlineContent = { Text(address.streetAddress) },
+                            supportingContent = { Text(if (address.isDefault) "Dirección actual" else address.alias) },
+                            leadingContent = { Icon(Icons.Default.LocationOn, contentDescription = null) }
+                        )
                     }
                 }
             }
@@ -284,6 +286,7 @@ fun FarmAppDeliveryAddressScreen(
             // Removido el Spacer(weight = 1f) que generaba el espacio oscuro/pared en pantallas pequeñas
             Spacer(modifier = Modifier.height(8.dp))
 
+            saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (locationError) {
                 Text(
                     "Selecciona una sugerencia válida o marca el punto en el mapa antes de guardar.",
@@ -292,7 +295,7 @@ fun FarmAppDeliveryAddressScreen(
                 )
             }
             Button(
-                enabled = !isFetchingPlace,
+                enabled = !isFetchingPlace && !isSaving,
                 onClick = {
                     val lat = selectedLatitude
                     val lng = selectedLongitude
@@ -303,19 +306,14 @@ fun FarmAppDeliveryAddressScreen(
                         locationError = true
                         return@Button
                     }
-                    scope.launch {
-                        val newAddress = AddressEntity(
-                            alias = "Nueva Búsqueda",
-                            streetAddress = searchQuery.trim(),
-                            referenceNotes = reference.takeIf { it.isNotBlank() },
-                            latitude = lat!!,
-                            longitude = lng!!,
-                            isDefault = true
-                        )
-                        addressDao.clearOtherDefaults(-1)
-                        addressDao.insertAddress(newAddress)
-                        onBack()
-                    }
+                    saveAddress(AddressEntity(
+                        alias = "Nueva Búsqueda",
+                        streetAddress = searchQuery.trim(),
+                        referenceNotes = reference.takeIf { it.isNotBlank() },
+                        latitude = lat!!,
+                        longitude = lng!!,
+                        isDefault = true
+                    ))
                 },
                 modifier = Modifier
                     .fillMaxWidth()
